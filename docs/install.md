@@ -38,7 +38,8 @@ clones this repo and runs `install.sh`, and `install.cmd --uninstall` runs `inst
 
 Machines that had dotfiles before it split project-wiki out (dotfiles 8.x) move over on their next
 `install.cmd`: the old links go, and `install.sh` moves `~/.config/dotfiles/{wikis,artifacts,artifacts-url}` to
-`~/.config/project-wiki/`.
+`~/.config/project-wiki/`, and points each wiki's `CLAUDE.md` at the schema's new place (left uncommitted
+in the wiki). Nothing to do by hand.
 
 ## Per-machine files
 

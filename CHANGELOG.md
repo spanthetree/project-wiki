@@ -2,6 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/), tagged `vX.Y.Z`.
 
+## [1.1.0] - 2026-12-19
+
+### Added
+
+- `install.sh` points each configured wiki's `CLAUDE.md` and `AGENTS.md` at the schema's new place
+  (`~/.config/project-wiki/schema.md`, and this repo on GitHub) where they still name dotfiles' old one, so a
+  machine moving from dotfiles needs no manual step. The change is left in the wiki's working tree to commit.
+
+### Changed
+
+- The rules for other agents are linked into `~/.agents/rules/` always, not only where `~/.agents` already exists:
+  installed before agents-dotfiles, they were missed until a re-run.
+
 ## [1.0.1] - 2026-12-19
 
 ### Fixed
@@ -29,5 +42,6 @@ Split out of [dotfiles](https://github.com/spanthetree/dotfiles) 8.7.1, with its
 - The Claude rules are linked as `~/.claude/rules/project-wiki.md` and `project-wiki-artifacts.md`.
 - The WSL firewall rule is `project-wiki-artifacts`; the old `dotfiles-artifacts` rule is removed with it.
 
+[1.1.0]: https://github.com/spanthetree/project-wiki/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/spanthetree/project-wiki/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/spanthetree/project-wiki/releases/tag/v1.0.0

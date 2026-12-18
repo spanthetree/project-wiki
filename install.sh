@@ -13,7 +13,7 @@ CONF=$HOME/.config/project-wiki
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/project-wiki
 SHARE=$HOME/.local/share/project-wiki
 MERMAID=https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js
-# repo file -> link under $HOME. The ~/.agents/rules ones only where ~/.agents exists (a shared agent setup).
+# repo file -> link under $HOME. ~/.agents/rules is where agents other than Claude Code look for rules.
 LINKS=(
   wiki/wiki                  .local/bin/wiki
   wiki/wiki                  .local/bin/agent-wiki
@@ -31,7 +31,6 @@ warn() { printf '  ! %s\n' "$*" >&2; }
 have() { command -v "$1" >/dev/null 2>&1; }
 is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
 user_systemd() { have systemctl && systemctl --user show-environment >/dev/null 2>&1; }
-skip() { [[ $1 == .agents/* && ! -d $HOME/.agents ]]; }
 
 link() {  # link <repo file> <dest under $HOME>: replaces a symlink; anything else is kept, and --uninstall puts it back
   local src=$REPO/$1 dest=$HOME/$2 backup=$STATE/backup/$2
@@ -107,6 +106,21 @@ setup_artifacts() {
   fi
 }
 
+repoint() {  # each wiki's CLAUDE.md and AGENTS.md: from where dotfiles kept the schema to here. Left uncommitted
+  local w f
+  while IFS= read -r w; do
+    for f in "$w/CLAUDE.md" "$w/AGENTS.md"; do
+      [[ -f $f && ! -L $f ]] && grep -qE 'config/dotfiles/wiki-schema\.md|linux/wiki/schema\.md' "$f" || continue
+      local before; before=$(sha256sum <"$f")
+      sed -i -e 's|~/\.config/dotfiles/wiki-schema\.md|~/.config/project-wiki/schema.md|g' \
+        -e 's|https://github\.com/spanthetree/dotfiles/blob/main/linux/wiki/schema\.md|https://github.com/spanthetree/project-wiki/blob/main/wiki/schema.md|g' \
+        -e "s|dotfiles' \`linux/wiki/schema\.md\`|project-wiki's \`wiki/schema.md\`|g" "$f"
+      if [[ $(sha256sum <"$f") == "$before" ]]; then warn "${f/#$HOME/\~} names dotfiles' old schema path in words this can't rewrite: edit it"
+      else log "${f/#$HOME/\~}: points at project-wiki's schema now (commit it in that wiki)"; fi
+    done
+  done < <("$HOME/.local/bin/wiki" list)
+}
+
 setup_claude() {  # the wiki hooks in ~/.claude/settings.json, only while a wiki is configured; then new repos into wikis
   local wiki=$HOME/.local/bin/wiki
   if [[ -z $("$wiki" list) ]]; then "$wiki" claude remove; return 0; fi
@@ -119,8 +133,9 @@ do_install() {
   ((NO_DEPS)) || deps
   migrate
   local i
-  for ((i = 0; i < ${#LINKS[@]}; i += 2)); do skip "${LINKS[i+1]}" || link "${LINKS[i]}" "${LINKS[i+1]}"; done
+  for ((i = 0; i < ${#LINKS[@]}; i += 2)); do link "${LINKS[i]}" "${LINKS[i+1]}"; done
   setup_artifacts
+  repoint
   setup_claude
   echo "project-wiki: done"
 }
@@ -129,7 +144,6 @@ do_check() {
   local bad=0 i dest
   for ((i = 0; i < ${#LINKS[@]}; i += 2)); do
     dest=$HOME/${LINKS[i+1]}
-    skip "${LINKS[i+1]}" && continue
     [[ -L $dest && $(readlink "$dest") == "$REPO/${LINKS[i]}" ]] || { warn "$dest: not linked to $REPO/${LINKS[i]}"; bad=1; }
   done
   if [[ -x $HOME/.local/bin/wiki && -n $("$HOME/.local/bin/wiki" list) ]]; then

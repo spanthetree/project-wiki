@@ -12,11 +12,16 @@ printf '# for tests\n%s  github.com/tester/new*  git/*\n' "$WK" > ~/.config/dotf
 echo 'firewall=open' > ~/.config/dotfiles/artifacts
 mkdir -p ~/.agents ~/.claude
 printf '{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}\n' > ~/.claude/settings.json
+printf '%s\n' "Read [dotfiles' \`linux/wiki/schema.md\`](https://github.com/spanthetree/dotfiles/blob/main/linux/wiki/schema.md)" \
+  '(linked to `~/.config/dotfiles/wiki-schema.md`), then this file.' > "$WK/CLAUDE.md"
 ./install.sh --no-deps </dev/null
+ok "the wiki's CLAUDE.md points at the new schema" is "$(cat "$WK/CLAUDE.md")" \
+"Read [project-wiki's \`wiki/schema.md\`](https://github.com/spanthetree/project-wiki/blob/main/wiki/schema.md)
+(linked to \`~/.config/project-wiki/schema.md\`), then this file."
 ok "config moved to ~/.config/project-wiki" eval 'test -f ~/.config/project-wiki/wikis -a -f ~/.config/project-wiki/artifacts -a ! -e ~/.config/dotfiles/wikis'
 ok "  state too" test -d ~/.local/state/project-wiki/wiki-sessions
 ok "wiki, agent-wiki, schema and rules linked" eval 'test -x ~/.local/bin/wiki -a -x ~/.local/bin/agent-wiki -a -L ~/.config/project-wiki/schema.md -a -L ~/.claude/rules/project-wiki.md'
-ok "with ~/.agents: its rules linked too" test -L ~/.agents/rules/wiki.md
+ok "  and for other agents" test -L ~/.agents/rules/wiki.md
 ok "a wiki is configured: our three hooks, theirs kept, the wiki's folder allowed" /usr/bin/python3 -c "
 import json; d = json.load(open('$HOME/.claude/settings.json'))
 assert sorted(d['hooks']) == ['SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit'] and d['theme'] == 'dark'

@@ -6,7 +6,7 @@ step "install"
 ok "artifacts linked" test -x ~/.local/bin/artifacts
 ok "unit linked" test -L ~/.config/systemd/user/artifacts.service
 ok "Claude rule linked" test -L ~/.claude/rules/project-wiki-artifacts.md
-no "no ~/.agents: its rules left out" test -e ~/.agents/rules/artifacts.md
+ok "  and for other agents" test -L ~/.agents/rules/artifacts.md
 ok "mermaid downloaded" test -s ~/.local/share/project-wiki/mermaid.min.js
 ok "Markdown deps from apt" /usr/bin/python3 -I -c 'import markdown, pygments'
 ok "--check: up to date (no systemd here: the service isn't checked)" ./install.sh --check

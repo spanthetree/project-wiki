@@ -1,7 +1,7 @@
 # Layout
 
-What each file is, and where `install.sh` links it. Links into `~/.agents/rules/` are made only where `~/.agents`
-exists (a shared agent setup, such as dotfiles').
+What each file is, and where `install.sh` links it. `~/.agents/rules/` is where agents other than Claude Code (Codex,
+OpenCode, through agents-dotfiles) find rules.
 
 | File | Linked to | What |
 |---|---|---|
