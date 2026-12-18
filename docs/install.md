@@ -54,5 +54,5 @@ None of these are in the repo; each machine has its own.
 ## Uninstall
 
 `install.sh --uninstall` takes out the Claude Code hooks (only its own), stops and disables the artifacts service,
-removes the WSL firewall rule, the links and the mermaid copy. It keeps your wikis, `~/.config/project-wiki`, the
+removes the WSL firewall rule, the links and the mermaid copy, and puts back any file a link replaced. It keeps your wikis, `~/.config/project-wiki`, the
 state in `~/.local/state/project-wiki` and the apt packages.

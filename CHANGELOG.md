@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/), tagged `vX.Y.Z`.
 
+## [1.0.1] - 2026-12-19
+
+### Fixed
+
+- A file a link replaces is kept in `~/.local/state/project-wiki/backup/` and put back by `--uninstall`. Before, it
+  was renamed to `<file>.bak.<time>` and left there.
+
 ## [1.0.0] - 2026-12-19
 
 Split out of [dotfiles](https://github.com/spanthetree/dotfiles) 8.7.1, with its history.
@@ -22,4 +29,5 @@ Split out of [dotfiles](https://github.com/spanthetree/dotfiles) 8.7.1, with its
 - The Claude rules are linked as `~/.claude/rules/project-wiki.md` and `project-wiki-artifacts.md`.
 - The WSL firewall rule is `project-wiki-artifacts`; the old `dotfiles-artifacts` rule is removed with it.
 
+[1.0.1]: https://github.com/spanthetree/project-wiki/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/spanthetree/project-wiki/releases/tag/v1.0.0

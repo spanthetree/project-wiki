@@ -33,10 +33,14 @@ is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
 user_systemd() { have systemctl && systemctl --user show-environment >/dev/null 2>&1; }
 skip() { [[ $1 == .agents/* && ! -d $HOME/.agents ]]; }
 
-link() {  # link <repo file> <dest under $HOME>: replaces a symlink, backs up anything else
-  local src=$REPO/$1 dest=$HOME/$2
+link() {  # link <repo file> <dest under $HOME>: replaces a symlink; anything else is kept, and --uninstall puts it back
+  local src=$REPO/$1 dest=$HOME/$2 backup=$STATE/backup/$2
   [[ -L $dest && $(readlink "$dest") == "$src" ]] && return 0
-  if [[ -e $dest && ! -L $dest ]]; then mv "$dest" "$dest.bak.$(date +%Y%m%d%H%M%S)"; log "backed up $dest"; fi
+  if [[ -e $dest && ! -L $dest && ! -e $backup ]]; then
+    mkdir -p "$(dirname "$backup")" && mv "$dest" "$backup" && log "kept ~/$2 in $STATE/backup"
+  elif [[ -e $dest && ! -L $dest ]]; then
+    mv "$dest" "$dest.bak.$(date +%Y%m%d%H%M%S)" && log "backed up $dest"
+  fi
   mkdir -p "$(dirname "$dest")"
   ln -sfn "$src" "$dest"
   log "linked ~/$2"
@@ -151,6 +155,9 @@ do_uninstall() {
   for ((i = 0; i < ${#LINKS[@]}; i += 2)); do  # only links into this repo: anything else there isn't ours
     dest=$HOME/${LINKS[i+1]}
     [[ -L $dest && $(readlink "$dest") == "$REPO/${LINKS[i]}" ]] && command rm -f "$dest" && log "unlinked ~/${LINKS[i+1]}"
+    if [[ -e $STATE/backup/${LINKS[i+1]} && ! -e $dest && ! -L $dest ]]; then
+      mv "$STATE/backup/${LINKS[i+1]}" "$dest" && log "restored ~/${LINKS[i+1]}"
+    fi
   done
   user_systemd && systemctl --user daemon-reload
   command rm -f "$SHARE/mermaid.min.js"; rmdir "$SHARE" 2>/dev/null || true  # a checkout kept there stays
