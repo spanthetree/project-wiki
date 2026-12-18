@@ -1,0 +1,20 @@
+# Layout
+
+What each file is, and where `install.sh` links it. Links into `~/.agents/rules/` are made only where `~/.agents`
+exists (a shared agent setup, such as dotfiles').
+
+| File | Linked to | What |
+|---|---|---|
+| `install.sh` | | the installer: `--check`, `--uninstall`, `--no-deps` |
+| `wiki/wiki` | `~/.local/bin/wiki`, `~/.local/bin/agent-wiki` | keeps wikis in step with repos and Claude Code; as `agent-wiki`, start and check for any agent |
+| `wiki/schema.md` | `~/.config/project-wiki/schema.md` | the schema every wiki shares |
+| `wiki/claude-rule.md` | `~/.claude/rules/project-wiki.md`, `~/.agents/rules/wiki.md` | tells agents how wikis work here |
+| `artifacts/artifacts` | `~/.local/bin/artifacts` | the server; `artifacts url <file>` |
+| `artifacts/artifacts.service` | `~/.config/systemd/user/artifacts.service` | runs it (enabled by the installer) |
+| `artifacts/ui/` | (read in place) | the front page (plain JS, no build) and its font, Departure Mono (OFL) |
+| `artifacts/claude-rule.md` | `~/.claude/rules/project-wiki-artifacts.md`, `~/.agents/rules/artifacts.md` | tells agents to print a file's address |
+| `artifacts/firewall.ps1` | (run elevated on WSL) | the Hyper-V firewall rule for port 8765, private networks only |
+| `tests/` | | `lint.sh`, and `run.sh` with its scenarios in fresh Ubuntu containers |
+
+Outside the repo: `~/.local/share/project-wiki/mermaid.min.js` (downloaded), state in
+`~/.local/state/project-wiki/` (sessions seen by the hooks, the backstop log, the hooks' own record).

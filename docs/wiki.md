@@ -1,0 +1,72 @@
+# Wikis
+
+A project wiki is a git repo with an `items.tsv` at its root: one row per project and per task, each with a folder of
+Markdown pages (its main page, `handoff.md`, notes). Agents read the item at the start of a session and write its
+handoff at the end. Every wiki follows one shared schema, [`wiki/schema.md`](../wiki/schema.md); a wiki's own
+`CLAUDE.md` adds what's particular to it and wins where they differ.
+
+## items.tsv
+
+The wiki generates it (with its `tools/gen.py`, when it has one; otherwise `wiki` edits it). A header, then one
+tab-separated row per item, `-` for an empty field; `path` is the item's folder in the wiki:
+
+```
+id	type	title	repo	path
+EXAMPLE-10	epic	Widgets everywhere	-	projects/EXAMPLE-10-widgets
+EXAMPLE-12	story	Add widget support	github.com/someone/widgets	projects/EXAMPLE-10-widgets/items/EXAMPLE-12-widget-support
+```
+
+A `tools/gen.py` must leave `status: removed` items out. `workon` in [dotfiles](https://github.com/spanthetree/dotfiles)
+and the artifacts front page read this file, so keep its format.
+
+## Setting up a machine
+
+1. Clone each wiki under `~/Software` (`ghq get <wiki repo>`).
+2. Write `~/.config/project-wiki/wikis`: one line per wiki, its folder, then the repos it takes, as ghq paths with
+   shell globs. The first wiki that matches a repo gets it, so a work wiki and a personal one sit side by side:
+   ```
+   ~/Software/github.com/<you>/wiki      github.com/<you>/* git/notes
+   ~/Software/git.example.com/team/wiki  git.example.com/*
+   ```
+   Keep work repos out of a personal wiki's patterns: list `git/<name>` repos one by one rather than `git/*`.
+3. Run `install.sh` again. It adds the Claude Code hooks, then `wiki sync` gives every routed repo a project stub.
+   Review the stubs in the wiki and commit them.
+
+Claude Code sessions started before step 3 don't have the hooks; new ones do.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `wiki list` | the wikis: the routes file, then `$PROJECT_WIKIS` |
+| `wiki of <path or id>` | the item for a repo (or a folder in one, a worktree, a linked repo's real folder), and what a session should do |
+| `wiki add <repo>` | a project stub in the wiki the repo's path routes it to (`<!-- wiki add: not read yet -->` until a session fills it in); a removed project comes back |
+| `wiki remove <repo>` | marks its project `status: removed`: pages kept, out of `items.tsv` |
+| `wiki sync` | adds every ghq repo a route takes that isn't in a wiki yet (ghq's layout is read directly when ghq isn't installed) |
+| `wiki claude install \| remove \| check` | the hooks and the wikis' folders in `~/.claude/settings.json` (the installer runs these) |
+
+dotfiles' `mkproject`, `getproject` and `addproject` call `wiki add`, and `rmproject` calls `wiki remove`.
+
+## Claude Code hooks
+
+While a wiki is configured, `install.sh` adds three hooks to `~/.claude/settings.json` (and the wikis' folders to
+`additionalDirectories`); it leaves every other hook alone.
+
+- **SessionStart** in a tracked repo, and **UserPromptSubmit** naming one (a path, an item id, a repo name; once per
+  session per item): the session is told to do the wiki's `start`, keep the item's pages current, and write its
+  `handoff` when done.
+- **SessionEnd**: when the session did work on an item but didn't touch its handoff, a headless `claude -p` writes one
+  from the transcript, in the wiki only, with edit permissions and no commit. Log:
+  `~/.local/state/project-wiki/wiki-backstop.log`. It runs with what the transcript says, so treat its handoff as a draft.
+
+Nothing commits or pushes a wiki for you.
+
+## Any agent: agent-wiki
+
+`agent-wiki start <path or id>` prints the item's context and a digest of its handoff; `agent-wiki check <path or id>
+<digest>` exits 0 only once the handoff has changed. Agents without hooks (Codex, OpenCode) are told to run these;
+a repo outside `~/Software`, such as `~/dotfiles`, is matched to the item named like its folder.
+
+## Trust
+
+`wiki` runs a wiki's `tools/gen.py` after it changes a page: list only wikis whose code you trust.

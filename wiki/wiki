@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
-"""Keep project wikis (docs/faq.md: project wikis) in step with the repos under ~/Software, and with Claude Code.
+"""Keep project wikis (see docs/wiki.md) in step with the repos under ~/Software, and with Claude Code.
 
-  wiki list                 the wikis: ~/.config/dotfiles/wikis, then $PROJECT_WIKIS
+  wiki list                 the wikis: ~/.config/project-wiki/wikis, then $PROJECT_WIKIS
   wiki of <path|id>         the wiki item for a repo (or a folder in one), or an item id
   wiki add <repo>           add a repo (ghq path or folder) to the wiki its path routes it to, as a project stub;
                             a project marked removed comes back
@@ -10,7 +10,7 @@
   wiki hook <event>         Claude Code hooks: session-start, prompt, session-end (JSON on stdin)
   wiki claude install|remove|check   the hooks and the wikis' folders in ~/.claude/settings.json (the installer)
 
-~/.config/dotfiles/wikis, one wiki per line: its folder, then the repos it takes (ghq paths, * as in a shell glob):
+~/.config/project-wiki/wikis, one wiki per line: its folder, then the repos it takes (ghq paths, * as in a shell glob):
   ~/Software/github.com/me/wiki   github.com/me/* git/*
 The first wiki whose pattern matches a new repo gets it. A wiki is a repo with items.tsv at its root; when it has
 tools/gen.py, that regenerates items.tsv after a change, otherwise this script edits items.tsv itself.
@@ -29,14 +29,14 @@ import time
 
 HOME = os.path.expanduser('~')
 GHQ = os.path.realpath(os.environ.get('GHQ_ROOT') or os.path.join(HOME, 'Software'))
-CONF = os.path.join(HOME, '.config', 'dotfiles', 'wikis')
-STATE = os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.join(HOME, '.local', 'state'), 'dotfiles')
+CONF = os.path.join(HOME, '.config', 'project-wiki', 'wikis')
+STATE = os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.join(HOME, '.local', 'state'), 'project-wiki')
 SESSIONS = os.path.join(STATE, 'wiki-sessions')
 SETTINGS = os.path.join(os.environ.get('CLAUDE_CONFIG_DIR') or os.path.join(HOME, '.claude'), 'settings.json')
 BIN = os.path.join(HOME, '.local', 'bin', 'wiki')
 HOOKS = {'SessionStart': 'session-start', 'UserPromptSubmit': 'prompt', 'SessionEnd': 'session-end'}
 STUB = '<!-- wiki add: not read yet -->'  # in a page `wiki add` made, until a session fills it in
-BACKSTOP = 'DOTFILES_WIKI_BACKSTOP'  # set in the headless session session-end starts, so its own hooks do nothing
+BACKSTOP = 'PROJECT_WIKI_BACKSTOP'  # set in the headless session session-end starts, so its own hooks do nothing
 TODAY = datetime.date.today().isoformat()
 
 
@@ -241,7 +241,7 @@ def add(repo, quiet=False):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, pid + '.md'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'---\nid: {pid}\ntype: project\ntitle: "{name}"\nstatus: open\nrepo: {repo}\nupdated: {TODAY}\n---\n'
-                f'# {name}\n\n{STUB}\nAdded by `wiki add` (dotfiles) on {TODAY}, when `{repo}` was created or cloned. '
+                f'# {name}\n\n{STUB}\nAdded by `wiki add` on {TODAY}, when `{repo}` was created or cloned. '
                 'Not read yet: the next session on it reads the repo and fills this page in.\n')
     if not os.path.exists(os.path.join(folder, 'handoff.md')):
         with open(os.path.join(folder, 'handoff.md'), 'w', encoding='utf-8', newline='\n') as f:
@@ -301,7 +301,7 @@ def context(hits, why, background=True):
         stub = STUB in f.read()
     lines = [f'Project wiki: {why} `{r["repo"]}`, tracked as {r["id"]} ({r["type"]}: {r["title"]}) in the wiki at {w}.',
              f'1. Before other work, {start}; tell the user where things stand and the next step.'
-             + (' The page is a stub dotfiles made: also read the repo and fill the page in, as the wiki says for a'
+             + (' The page is a stub `wiki add` made: also read the repo and fill the page in, as the wiki says for a'
                 ' new source.' if stub else ''),
              '2. As you work, keep the item\'s pages current, as the wiki\'s rules say.',
              '3. When the work is done or the user wraps up, '
@@ -497,8 +497,11 @@ def agent(args):
     if not ((len(args) == 2 and args[0] == 'start') or (len(args) == 3 and args[0] == 'check')):
         sys.exit('agent-wiki start PATH_OR_ID | check PATH_OR_ID STARTING_DIGEST')
     target = args[1]
-    if os.path.isabs(target) and (os.path.realpath(target) + '/').startswith(os.path.realpath(HOME + '/dotfiles') + '/'):
-        target = 'dotfiles'
+    if os.path.isabs(target) and not (os.path.realpath(target) + '/').startswith(GHQ + '/'):
+        top = os.path.realpath(target)  # a repo outside ghq's tree, such as ~/dotfiles: its item is named as its folder
+        while top != '/' and not os.path.exists(os.path.join(top, '.git')):
+            top = os.path.dirname(top)
+        target = os.path.basename(top) if top != '/' else target
     hits = find(target)
     if not hits:
         if args[0] == 'check':

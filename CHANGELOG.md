@@ -1,0 +1,25 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/), tagged `vX.Y.Z`.
+
+## [1.0.0] - 2026-12-19
+
+Split out of [dotfiles](https://github.com/spanthetree/dotfiles) 8.7.1, with its history.
+
+### Added
+
+- `install.sh`: installs on its own, on any Linux or WSL (`--check`, `--uninstall`, `--no-deps`). It installs its
+  apt packages and the mermaid copy itself.
+- The artifacts server runs on plain Linux too, not only WSL: it listens on loopback unless `firewall=open`.
+- `agent-wiki` matches a repo outside `~/Software` to the item named like its folder (before: `~/dotfiles` only).
+
+### Changed
+
+- Per-machine files moved from `~/.config/dotfiles/` to `~/.config/project-wiki/` (`wikis`, `artifacts`,
+  `artifacts-url`), the shared schema link to `~/.config/project-wiki/schema.md`, state to
+  `~/.local/state/project-wiki/`, the mermaid copy to `~/.local/share/project-wiki/`. `install.sh` moves the old
+  files once.
+- The Claude rules are linked as `~/.claude/rules/project-wiki.md` and `project-wiki-artifacts.md`.
+- The WSL firewall rule is `project-wiki-artifacts`; the old `dotfiles-artifacts` rule is removed with it.
+
+[1.0.0]: https://github.com/spanthetree/project-wiki/releases/tag/v1.0.0

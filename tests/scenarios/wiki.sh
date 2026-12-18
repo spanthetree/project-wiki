@@ -1,0 +1,77 @@
+# shellcheck shell=bash  # sourced by tests/lib.sh
+# wiki: repos kept in step with the wiki their path routes them to, Claude Code's hooks, agent-wiki, and install.sh:
+# the move from dotfiles' layout, the hooks only while a wiki is configured, --check and --uninstall.
+S=$HOME/Software
+WK=$S/github.com/tester/notes
+row() { awk -F'\t' -v r="$1" '$4 == r {print $1}' "$WK/items.tsv"; }  # row <repo>: its item's id
+
+step "install, as a machine set up by dotfiles before the split"
+mkdir -p "$WK" ~/.config/dotfiles ~/.local/state/dotfiles/wiki-sessions && git -C "$WK" init -q
+printf 'id\ttype\ttitle\trepo\tpath\n' > "$WK/items.tsv"; printf '# Log\n' > "$WK/log.md"
+printf '# for tests\n%s  github.com/tester/new*  git/*\n' "$WK" > ~/.config/dotfiles/wikis
+echo 'firewall=open' > ~/.config/dotfiles/artifacts
+mkdir -p ~/.agents ~/.claude
+printf '{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}\n' > ~/.claude/settings.json
+./install.sh --no-deps </dev/null
+ok "config moved to ~/.config/project-wiki" eval 'test -f ~/.config/project-wiki/wikis -a -f ~/.config/project-wiki/artifacts -a ! -e ~/.config/dotfiles/wikis'
+ok "  state too" test -d ~/.local/state/project-wiki/wiki-sessions
+ok "wiki, agent-wiki, schema and rules linked" eval 'test -x ~/.local/bin/wiki -a -x ~/.local/bin/agent-wiki -a -L ~/.config/project-wiki/schema.md -a -L ~/.claude/rules/project-wiki.md'
+ok "with ~/.agents: its rules linked too" test -L ~/.agents/rules/wiki.md
+ok "a wiki is configured: our three hooks, theirs kept, the wiki's folder allowed" /usr/bin/python3 -c "
+import json; d = json.load(open('$HOME/.claude/settings.json'))
+assert sorted(d['hooks']) == ['SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit'] and d['theme'] == 'dark'
+assert d['permissions']['additionalDirectories'] == ['$WK']"
+ok "--check: up to date" ./install.sh --check
+command rm ~/.claude/rules/project-wiki.md
+no "--check: a missing link" ./install.sh --check
+
+step "wiki: repos into the wiki their path routes them to"
+mkdir -p "$S/github.com/tester/newone" && git -C "$S/github.com/tester/newone" init -q
+wiki add "$S/github.com/tester/newone" >/dev/null
+ok "add: a routed repo gets a project stub" is "$(row github.com/tester/newone)" newone
+ok "  page, handoff and a log entry" eval "grep -q 'not read yet' '$WK/projects/newone/newone.md' && test -f '$WK/projects/newone/handoff.md' && grep -q 'sync | newone added' '$WK/log.md'"
+mkdir -p "$S/github.com/tester/other" && git -C "$S/github.com/tester/other" init -q
+wiki add "$S/github.com/tester/other" >/dev/null
+ok "  a repo no route takes: left out" is "$(row github.com/tester/other)" ""
+wiki remove "$S/github.com/tester/newone" >/dev/null
+ok "remove: out of items.tsv" is "$(row github.com/tester/newone)" ""
+ok "  its page kept, marked removed" grep -q '^status: removed' "$WK/projects/newone/newone.md"
+mkdir -p "$S/git/Legacy" && git -C "$S/git/Legacy" init -q
+ok "sync: a repo cloned some other way joins (no ghq: its layout)" eval "wiki sync >/dev/null && [[ \$(row git/Legacy) == legacy ]]"
+no "  the wiki itself never does" grep -q notes "$WK/items.tsv"
+ok "of <path>: the item, and what a session should do" eval "wiki of '$S/git/Legacy' | grep -q 'tracked as legacy'"
+git -C "$S/git/Legacy" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+git -C "$S/git/Legacy" worktree add -q --detach .claude/worktrees/rc  # where Remote Control puts a session
+ok "  from a worktree: its main repo's" eval "wiki of '$S/git/Legacy/.claude/worktrees/rc' | grep -q 'tracked as legacy'"
+mkdir -p /tmp/addon && git -C /tmp/addon init -q && ln -s /tmp/addon "$S/git/Addon"  # a repo that lives elsewhere
+wiki add "$S/git/Addon" >/dev/null
+ok "  from a linked repo's real folder (a session's cwd): the link's" eval "wiki of /tmp/addon | grep -q 'tracked as addon'"
+
+step "Claude Code hooks"
+mkdir -p /tmp/stub && printf '#!/bin/sh\necho "claude $*"\n' > /tmp/stub/claude && chmod +x /tmp/stub/claude
+H() { PATH=/tmp/stub:$PATH wiki hook "$1"; }
+printf '{"type":"assistant","message":{"content":[{"type":"tool_use"}]}}\n' > /tmp/tr.jsonl
+printf '# Rules\n' > "$WK/CLAUDE.md"  # a wiki with operations: start <id>, handoff <id>
+out=$(printf '{"session_id":"t1","cwd":"%s","transcript_path":"/tmp/tr.jsonl"}' "$S/git/Legacy" | H session-start)
+ok "SessionStart in a tracked repo: start, then handoff" eval 'grep -q "start legacy" <<<"$out" && grep -q "handoff legacy" <<<"$out"'
+out=$(printf '{"session_id":"t1","prompt":"also fix addon please"}' | H prompt)
+ok "a prompt naming another repo: its item too" grep -q 'tracked as addon' <<<"$out"
+ok "  once a session" is "$(printf '{"session_id":"t1","prompt":"addon again"}' | H prompt)" ""
+touch "$WK/projects/legacy/handoff.md"
+printf '{"session_id":"t1","transcript_path":"/tmp/tr.jsonl"}' | H session-end; sleep 1
+ok "SessionEnd: a headless handoff for the item without one" grep -q 'claude -p .*wiki item addon' ~/.local/state/project-wiki/wiki-backstop.log
+no "  none for the one that had it" grep -q 'wiki item legacy' ~/.local/state/project-wiki/wiki-backstop.log
+
+step "agent-wiki: start and check, for any agent"
+digest=$(agent-wiki start legacy | tail -1 | awk '{print $NF}')
+no "unchanged handoff rejected" agent-wiki check legacy "$digest"
+echo updated >> "$WK/projects/legacy/handoff.md"
+ok "changed accepted" agent-wiki check legacy "$digest"
+mkdir -p ~/elsewhere/legacy/sub && git -C ~/elsewhere/legacy init -q  # a repo outside ghq's tree, as ~/dotfiles
+ok "a repo outside ~/Software: its item by folder name" eval "agent-wiki start ~/elsewhere/legacy/sub | grep -q 'tracked as legacy'"
+
+step "uninstall"
+./install.sh --uninstall </dev/null >/dev/null
+ok "claude remove: only ours out" is "$(tr -d ' \n' < ~/.claude/settings.json)" '{"theme":"dark","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}'
+no "unlinked" eval 'test -e ~/.local/bin/wiki -o -e ~/.agents/rules/wiki.md -o -e ~/.config/project-wiki/schema.md'
+ok "config kept" test -f ~/.config/project-wiki/wikis

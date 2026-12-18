@@ -7,17 +7,17 @@
 The front page (/) shows recent files by project, and the project wikis; /?ls lists ~/Software instead. Markdown
 is rendered (?raw for the source of it or of HTML), text and scripts show as plain text. Hidden paths (.env, .git,
 ...) are never served: the page's own files and JSON are under /.artifacts/, which no file in ~/Software can be.
-Port: $ARTIFACTS_PORT, default 8765, on 127.0.0.1 only. With a line firewall=open in ~/.config/dotfiles/artifacts it
+Port: $ARTIFACTS_PORT, default 8765, on 127.0.0.1 only. With a line firewall=open in ~/.config/project-wiki/artifacts it
 listens on every interface (and on WSL the installer opens the port in the Hyper-V firewall, private networks only).
 Everything served from ~/Software runs sandboxed (Content-Security-Policy: sandbox): a page in a cloned repo can run
 its scripts, but can't read other files or the API with them.
-Behind a proxy with its own name (HTTPS on a local domain), put its base address in ~/.config/dotfiles/artifacts-url
+Behind a proxy with its own name (HTTPS on a local domain), put its base address in ~/.config/project-wiki/artifacts-url
 (per machine), such as https://artifacts.home.example: `artifacts url` prints that.
 
-Project wikis (a folder under ~/Software with an items.tsv at its root, see docs/faq.md): the front page's Wikis list
+Project wikis (a folder under ~/Software with an items.tsv at its root, see docs/wiki.md): the front page's Wikis list
 shows a wiki's items, then its other pages and the artifacts filed in its raw/ (by <title>), all in one filter that
 matches every word typed. The wiki's folder lists its items above its files, and its pages show their frontmatter as
-a header line, mermaid diagrams (with the local mermaid.min.js from packages.yaml) and the pages that link to them.
+a header line, mermaid diagrams (with the local mermaid.min.js install.sh downloads) and the pages that link to them.
 Every rendered page also gets checkboxes for [ ]/[x] items, callouts for > [!NOTE]-style quotes and a Contents list.
 """
 import glob
@@ -34,9 +34,9 @@ import urllib.parse
 
 ROOT = os.path.realpath(os.path.expanduser('~/Software'))
 PORT = int(os.environ.get('ARTIFACTS_PORT', '8765'))
-CONFIG = os.path.expanduser('~/.config/dotfiles/artifacts')  # per machine, never in the repo: firewall=open
-BASE_FILE = os.path.expanduser('~/.config/dotfiles/artifacts-url')  # per machine: the address behind a proxy
-MERMAID_JS = os.path.expanduser('~/.local/share/artifacts/mermaid.min.js')  # packages.yaml: mermaid-js
+CONFIG = os.path.expanduser('~/.config/project-wiki/artifacts')  # per machine, never in the repo: firewall=open
+BASE_FILE = os.path.expanduser('~/.config/project-wiki/artifacts-url')  # per machine: the address behind a proxy
+MERMAID_JS = os.path.expanduser('~/.local/share/project-wiki/mermaid.min.js')  # install.sh downloads it
 MERMAID_URL = '/.artifacts/mermaid.min.js'  # a hidden path, so it can't hide a file in ~/Software
 UI = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'ui')  # the front page and its fonts, in the repo
 KINDS = {'.html': 'html', '.htm': 'html', '.md': 'md', '.pdf': 'pdf', '.png': 'img', '.jpg': 'img', '.jpeg': 'img',
@@ -190,7 +190,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             import markdown
             from pygments.formatters import HtmlFormatter
-        except ImportError:  # python3-markdown (packages.yaml) missing: show the source
+        except ImportError:  # python3-markdown (install.sh) missing: show the source
             return super().send_head()
         path = os.path.realpath(path)
         with open(path, encoding='utf-8', errors='replace') as f:
