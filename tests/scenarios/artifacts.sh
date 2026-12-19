@@ -8,6 +8,7 @@ ok "unit linked" test -L ~/.config/systemd/user/artifacts.service
 ok "Claude rule linked" test -L ~/.claude/rules/project-wiki-artifacts.md
 ok "  and for other agents" test -L ~/.agents/rules/artifacts.md
 ok "mermaid downloaded" test -s ~/.local/share/project-wiki/mermaid.min.js
+ok "3d-force-graph downloaded, checksum matched" test -s ~/.local/share/project-wiki/3d-force-graph.min.js
 ok "Markdown deps from apt" /usr/bin/python3 -I -c 'import markdown, pygments'
 ok "--check: up to date (no systemd here: the service isn't checked)" ./install.sh --check
 
@@ -26,7 +27,7 @@ mkdir ~/Software/p/cache && echo a > ~/Software/p/cache/c.txt && chmod 750 ~/Sof
 # a project wiki: items.tsv, an item page with frontmatter and a diagram, a page linking to it
 w=~/Software/w; mkdir -p $w/projects/P/items/I ~/Software/github.com/me/r
 printf 'id\ttype\ttitle\trepo\tpath\nP\tproject\tThe project\t-\tprojects/P\nI\ttask\tAn item\tgithub.com/me/r\tprojects/P/items/I\nJ\ttask\tGone\tgithub.com/me/gone\t../../etc\n' > $w/items.tsv
-printf -- '---\nid: I\ntype: task\nstatus: open # comment\nparent: P\nrepo: github.com/me/r\nissue: https://github.com/me/r/issues/1\n---\n# I\n\n```mermaid\nflowchart LR\n  a --> b\n```\n' > $w/projects/P/items/I/I.md
+printf -- '---\nid: I\ntype: task\nstatus: open # comment\nparent: P\nrepo: github.com/me/r\nissue: https://github.com/me/r/issues/1\nconcepts: [c]\ndepends_on: [Q]\n---\n# I\n\n```mermaid\nflowchart LR\n  a --> b\n```\n' > $w/projects/P/items/I/I.md
 printf '# P\n\n- [I](items/I/I.md)\n' > $w/projects/P/P.md
 echo notes > $w/projects/P/items/I/notes.md
 mkdir -p $w/concepts $w/sources $w/raw/P/assets/2026-01-01-page  # the wiki's other pages, and an artifact filed in raw/
@@ -88,6 +89,14 @@ ok "wikis: the other pages, by title and group" eval 'page /.artifacts/api/wikis
 ok "  artifacts filed in raw/, by <title>, with the live link of the source page that files them" eval 'page /.artifacts/api/wikis | grep -q "\"group\":\"artifacts\",\"title\":\"Lab page\",\"artifacts\":\[\"https://claude.ai/artifact/Own1\"\]"'
 ok "  a source page with its own claude.ai link" eval 'page /.artifacts/api/wikis | grep -q "\"title\":\"Source: a page\",\"artifacts\":\[\"https://claude.ai/artifact/Own1\"\]"'
 no "  not the items' own pages" eval 'page /.artifacts/api/wikis | grep -q "\"path\":\"projects/P/items/I/notes.md\""'
+ok "graph: pages as nodes" eval 'page "/.artifacts/api/graph?wiki=w" | grep -q "{\"id\":\"projects/P/items/I/I.md\",\"title\":\"I\",\"group\":\"items\",\"type\":\"task\",\"url\":\"/w/projects/P/items/I/I.md\"}"'
+ok "  Markdown links as edges" eval 'page "/.artifacts/api/graph?wiki=w" | grep -q "{\"source\":\"projects/P/P.md\",\"target\":\"projects/P/items/I/I.md\",\"kinds\":\[\"link\"\]}"'
+ok "  frontmatter too: parent and concepts" eval 'page "/.artifacts/api/graph?wiki=w" | grep -q "\"target\":\"concepts/c.md\",\"kinds\":\[\"concept\"\]},{\"source\":\"projects/P/items/I/I.md\",\"target\":\"projects/P/P.md\",\"kinds\":\[\"parent\"\]}"'
+ok "  names that match no page listed" eval 'page "/.artifacts/api/graph?wiki=w" | grep -q "\"missing\":\[\"projects/P/items/I/I.md: depends_on Q\"\]"'
+no "  not raw/" eval 'page "/.artifacts/api/graph?wiki=w" | grep -q "raw/"'
+ok "  only a wiki" test "$(get '/.artifacts/api/graph?wiki=p')" = '404 text/html;charset=utf-8'
+ok "  in ~/Software" test "$(get '/.artifacts/api/graph?wiki=../..')" = '404 text/html;charset=utf-8'
+ok "graph library served" test "$(get /.artifacts/3d-force-graph.min.js)" = '200 text/javascript; charset=utf-8'
 ok "projects: ghq repos, linked ones too" eval 'page /.artifacts/api/recent | grep -q "\"projects\":\[\"git/addon\",\"github.com/me/r\"\]"'
 ok "one project's files" eval 'page "/.artifacts/api/recent?project=p" | grep -q "\"url\":\"/p/notes.md\""'
 ok "no project out of ~/Software" test "$(get '/.artifacts/api/recent?project=../..')" = '404 text/html;charset=utf-8'
@@ -111,3 +120,4 @@ step "uninstall"
 no "unlinked" test -e ~/.local/bin/artifacts
 no "rule unlinked" test -e ~/.claude/rules/project-wiki-artifacts.md
 no "mermaid removed" test -e ~/.local/share/project-wiki/mermaid.min.js
+no "  3d-force-graph too" test -e ~/.local/share/project-wiki/3d-force-graph.min.js

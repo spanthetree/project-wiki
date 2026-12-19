@@ -4,7 +4,7 @@
 #                hooks to Claude Code when a wiki is configured. Safe to re-run: it changes only what's out of date.
 #   --check      report what's missing or out of date, change nothing (exit 1 if anything is)
 #   --uninstall  take all of it out again; your wikis, ~/.config/project-wiki and the apt packages stay
-#   --no-deps    skip apt and the mermaid download (a caller such as dotfiles installs them)
+#   --no-deps    skip apt and the mermaid and 3d-force-graph downloads (a caller such as dotfiles installs them)
 # Per machine, never in the repo: ~/.config/project-wiki/wikis (which wikis, and the repos each takes),
 # ~/.config/project-wiki/artifacts (firewall=open: other machines may connect), ~/.config/project-wiki/artifacts-url.
 set -euo pipefail
@@ -13,6 +13,9 @@ CONF=$HOME/.config/project-wiki
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/project-wiki
 SHARE=$HOME/.local/share/project-wiki
 MERMAID=https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js
+# the wiki Graph tab's library (MIT), pinned: a new version is a new URL and checksum here
+FORCEGRAPH=https://cdn.jsdelivr.net/npm/3d-force-graph@1.81.0/dist/3d-force-graph.min.js
+FORCEGRAPH_SHA256=3e0376d80761f15157840d08f7d2c76a2e4a2b5564f6b6bb8bb0770206d9e176
 # repo file -> link under $HOME. ~/.agents/rules is where agents other than Claude Code look for rules.
 LINKS=(
   wiki/wiki                  .local/bin/wiki
@@ -62,6 +65,15 @@ deps() {
     mkdir -p "$SHARE"
     curl -fsSL -o "$SHARE/mermaid.min.js.part" "$MERMAID" && mv "$SHARE/mermaid.min.js.part" "$SHARE/mermaid.min.js" &&
       log "downloaded mermaid.min.js" || warn "mermaid download failed: diagrams show as text (re-run to retry)"
+  fi
+  local fg=$SHARE/3d-force-graph.min.js
+  if [[ ! -s $fg ]] || ! echo "$FORCEGRAPH_SHA256  $fg" | sha256sum -c --status; then
+    mkdir -p "$SHARE"
+    if curl -fsSL -o "$fg.part" "$FORCEGRAPH" && echo "$FORCEGRAPH_SHA256  $fg.part" | sha256sum -c --status; then
+      mv "$fg.part" "$fg" && log "downloaded 3d-force-graph.min.js"
+    else
+      command rm -f "$fg.part"; warn "3d-force-graph download failed or didn't match its checksum: the wiki Graph tab shows a list only (re-run to retry)"
+    fi
   fi
 }
 
@@ -174,7 +186,7 @@ do_uninstall() {
     fi
   done
   user_systemd && systemctl --user daemon-reload
-  command rm -f "$SHARE/mermaid.min.js"; rmdir "$SHARE" 2>/dev/null || true  # a checkout kept there stays
+  command rm -f "$SHARE/mermaid.min.js" "$SHARE/3d-force-graph.min.js"; rmdir "$SHARE" 2>/dev/null || true  # a checkout kept there stays
   echo "project-wiki: removed. Kept: ~/.config/project-wiki, $STATE, your wikis, apt packages"
 }
 

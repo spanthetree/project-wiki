@@ -6,7 +6,10 @@ agents write there open in a browser: `artifacts url <file>` prints a file's add
 - **Front page:** recent files by project as rows, newest first, with a preview of the one under the pointer on
   wide screens (filters: docs, proposals, pages, code, images, tests; generated `board.md` files hidden unless you
   ask), and your wikis: each one's items as a tree of projects and their items, filtered by status, type and last
-  update, and its other pages in a second tab. Filters live in the address (`#wiki=…&status=open&type=task`).
+  update, its other pages in a second tab, and a Graph tab: the pages as points in 3D and their links (and `parent`,
+  `depends_on`, `blocks`, `concepts`, `entities`) as lines, in a galaxy or network layout. Pick a point, or a name in
+  the list beside it, to light up what it links to and open it. `raw/` and the generated index, log and boards are
+  left out. Filters live in the address (`#wiki=…&status=open&type=task`, `&tab=graph`).
 - **Markdown** is rendered: frontmatter as one line, ```` ```mermaid ```` diagrams, `- [ ]` items as checkboxes
   with an "n of m done" bar, `> [!NOTE]`-style callouts, a Contents list, tables that scroll, and the pages that
   link to it. `?raw` shows the source.

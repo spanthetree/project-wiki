@@ -6,7 +6,8 @@
 <meta name="theme-color" content="#111018">
 <title>artifacts</title>
 <!-- the front page of artifacts/artifacts: recent files under ~/Software and the project wikis.
-     Data: /.artifacts/api/recent and /.artifacts/api/wikis. Plain JS, no build. -->
+     Data: /.artifacts/api/recent, /.artifacts/api/wikis and /.artifacts/api/graph. Plain JS, no build; the Graph tab
+     loads /.artifacts/3d-force-graph.min.js (install.sh downloads it) when it's first opened. -->
 <style>
 /* SynthWave '84 on a deep night page, Departure Mono for
    headings and labels (sharp at multiples of 11px), the system font for reading, pink glow on what's picked. */
@@ -129,6 +130,23 @@ select{background:var(--field);color:var(--ink);border:1px solid var(--rule);bor
   font:11px/1.6 var(--px);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .wtabs button:hover{color:var(--ink)}
 .wtabs button[aria-pressed=true]{color:var(--pink);border-bottom-color:var(--pink);text-shadow:var(--glow-text)}
+/* graph tab: the canvas glows (a drop-shadow on its transparent background); the side list works without WebGL */
+.gwrap{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:1rem}
+@media(max-width:899px){.gwrap{grid-template-columns:1fr}}
+.gbox{position:relative;height:min(72vh,760px);border:1px solid var(--rule);border-radius:var(--r-lg);overflow:hidden;
+  background:radial-gradient(ellipse at 50% 55%,#2a1f45 0%,#16121f 45%,#0b0a10 100%)}
+.gbox canvas{filter:drop-shadow(0 0 2px rgba(255,126,219,.6)) drop-shadow(0 0 9px rgba(54,249,246,.3))}
+.gbox .msg{position:absolute;inset:0;display:grid;place-items:center;padding:1rem;text-align:center;color:var(--muted)}
+.gside{max-height:min(72vh,760px);overflow:auto;border:1px solid var(--rule);border-radius:var(--r-lg);padding:.8rem;
+  background:color-mix(in srgb,var(--surface) 60%,transparent)}
+.gside h3{margin:.2rem 0 .3rem;font-size:15px;line-height:1.3}
+.gside p{margin:.3rem 0 .7rem;color:var(--muted)}
+.gn{all:unset;cursor:pointer;display:flex;gap:.5rem;align-items:baseline;width:100%;padding:.3rem .4rem;border-radius:var(--r-sm);box-sizing:border-box}
+.gn:hover{background:var(--hover)}
+.gn i{flex:none;width:.55rem;height:.55rem;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c)}
+.gn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gn small{flex:none;font:11px/1.6 var(--px);color:var(--muted)}
+.glabel{font:13px/1.3 var(--sans)}.glabel small{display:block;font:11px/1.6 var(--px);color:var(--muted)}
 /* one column grid for all rows (subgrid), so status, type and dates line up */
 .rows.tree{display:grid;grid-template-columns:1.8rem minmax(0,1fr) repeat(4,auto);column-gap:.8rem}
 .rows.pages{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.8rem}
@@ -337,6 +355,7 @@ function render(animate = 'none'){
   $('#wikis-cur').textContent = wiki ? wiki.name : '';
   $('#wikis').innerHTML = wikis.map(w => `<li><button aria-pressed="${wiki===w}" data-w="${esc(w.path)}" title="${esc(w.path)}"><span>${esc(w.name)}</span><span class="n">${w.items.length}</span></button></li>`).join('');
   $('#q').placeholder = wiki ? 'Filter items and pages by id, title or path' : project !== null ? `Filter ${short(project)} by name or path` : 'Filter by name or path';
+  if(G && !(wiki && wtab === 'graph')) G.pauseAnimation();  // nothing draws while the graph is out of sight
   if(error) return $('#feed').innerHTML = `<p class="empty">${esc(error)}</p>`;
   if(wiki) return renderWiki(q, animate);
   const anim = (f, i) => animate==='all' || (animate==='new' && !seen.has(f.url + f.mtime)) ? ` enter" style="--i:${i}` : '';
@@ -409,7 +428,8 @@ function renderWiki(q, animate){
   const tops = its.filter(i => !(i.parent && ids.has(i.parent)));
   const docs = wiki.docs || [];
   const head = `<h1 class="ptitle">${esc(wiki.name)}</h1><p class="ppath"><a href="${esc(wiki.url)}" data-dir="${esc(wiki.url)}">~/Software/${esc(wiki.path)}</a></p>
-    <div class="wtabs" role="group" aria-label="Wiki sections"><button data-wtab="items" aria-pressed="${wtab==='items'}">Items<span class="n">${its.length}</span></button><button data-wtab="pages" aria-pressed="${wtab==='pages'}">Pages<span class="n">${docs.length}</span></button></div>`;
+    <div class="wtabs" role="group" aria-label="Wiki sections"><button data-wtab="items" aria-pressed="${wtab==='items'}">Items<span class="n">${its.length}</span></button><button data-wtab="pages" aria-pressed="${wtab==='pages'}">Pages<span class="n">${docs.length}</span></button><button data-wtab="graph" aria-pressed="${wtab==='graph'}">Graph</button></div>`;
+  if(wtab === 'graph') return graphShow(head, q);
   $('#feed').innerHTML = head + (wtab === 'items' ? itemsHtml(q, tops, kids, animate) : pagesHtml(q, docs, animate));
 }
 
@@ -467,6 +487,111 @@ function pagesHtml(q, docs, animate){
   }).join('');
   return chips + (rows ? `<div class="rows pages">${rows}</div>` : `<p class="empty">Nothing matches “${esc(q)}”.</p>`);
 }
+// ---- graph tab: the wiki's pages as points, their links as lines (3d-force-graph) ----
+// galaxy: fixed places on spiral arms, one arm per kind of page, worked out from each page's path so they stay put;
+// network: the force layout, where linked pages pull together. Click a point (or a name in the list) to pick it.
+const GCOLOR = {items:'#ff7edb', concepts:'#36f9f6', entities:'#fede5d', repos:'#fede5d', sources:'#b893ff', decisions:'#72f1b8', docs:'#f97e72'};
+const gcolor = g => GCOLOR[g] || '#958aad';
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const webgl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
+let G = null, gdata = null, gwiki = null, gsig = null, gsel = null, glayout = 'galaxy', gq = '';
+const gbox = document.createElement('div'); gbox.className = 'gbox';  // kept across renders: the canvas lives in it
+const nid = e => typeof e === 'object' ? e.id : e;  // a link's end: an id, or the node once the graph has it
+function seeded(s){ let h = 2166136261; for(const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 2 ** 32; }
+function galaxy(n){
+  const arm = Math.floor(seeded(n.group) * 4), u = seeded(n.id), v = seeded(n.id + '#'), w = seeded(n.id + '##');
+  const r = (n.type === 'project' ? 10 + 70 * u : 40 + 230 * Math.sqrt(u));  // projects in the core
+  const a = arm * Math.PI / 2 + r / 60 + (v - .5) * .35;
+  return {fx: r * Math.cos(a), fy: (w - .5) * 30 * (1 - r / 320), fz: r * Math.sin(a)};
+}
+function loadGraphLib(){
+  return loadGraphLib.p ||= new Promise((ok, no) => { const s = document.createElement('script');
+    s.src = '/.artifacts/3d-force-graph.min.js'; s.onload = ok; s.onerror = () => { loadGraphLib.p = null; s.remove(); no(); }; document.head.append(s); });
+}
+function graphShow(head, q){
+  gq = q;
+  $('#feed').innerHTML = head + `<div class="filters"><div class="fg" role="group" aria-label="Layout">${[['galaxy','Galaxy'],['network','Network']].map(([k, l]) =>
+    `<button class="f" data-glayout="${k}" aria-pressed="${glayout===k}">${l}</button>`).join('')}</div></div>
+    <div class="gwrap"><div id="gslot"></div><aside class="gside" id="gside" aria-label="Pages in the graph"></aside></div>`;
+  $('#gslot').replaceWith(gbox);
+  if(gwiki !== wiki.path || gsig !== load.sig) graphFetch(wiki.path, load.sig);
+  else graphPaint();
+}
+async function graphFetch(path, sig){
+  if(gwiki !== path){ gdata = null; gsel = null; }
+  gwiki = path; gsig = sig;
+  let d;
+  try { d = await fetch(`/.artifacts/api/graph?wiki=${encodeURIComponent(path)}`).then(r => { if(!r.ok) throw r.status; return r.json(); }); }
+  catch(e) { d = {nodes: [], links: [], missing: [], error: `Couldn't load the graph (${e}).`}; }
+  if(gwiki !== path) return;
+  const old = new Map((G ? G.graphData().nodes : []).map(n => [n.id, n]));
+  d.by = new Map(d.nodes.map(n => [n.id, n]));
+  d.nodes.forEach(n => { n.nb = new Set(); const o = old.get(n.id); if(o) Object.assign(n, {x: o.x, y: o.y, z: o.z}); });
+  d.links.forEach(l => { d.by.get(l.source).nb.add(l.target); d.by.get(l.target).nb.add(l.source); });
+  if(gsel && !d.by.has(gsel)) gsel = null;
+  gdata = d;
+  if(webgl && !G) await loadGraphLib().then(graphInit, () => {});
+  if(G){ const first = !G.graphData().nodes.length; layout(d.nodes); G.graphData({nodes: d.nodes, links: d.links}); if(first) fit(); }
+  graphPaint();
+}
+function graphInit(){
+  G = ForceGraph3D({controlType: 'orbit', rendererConfig: {antialias: true, alpha: true}})(gbox)
+    .backgroundColor('rgba(0,0,0,0)').showNavInfo(false).enableNodeDrag(false)
+    .nodeLabel(n => `<div class="glabel">${esc(n.title)}<small>${esc(n.group)}</small></div>`)
+    .nodeVal(n => 1 + Math.min(n.nb.size, 24) / 2).nodeRelSize(2.6).nodeResolution(12).nodeOpacity(1)
+    .nodeColor(n => { const on = gsel ? n.id === gsel || n.nb.has(gsel) : !gq || matches(gq, n.title + ' ' + n.id);
+      return n.id === gsel ? '#ffffff' : on ? gcolor(n.group) : 'rgba(80,70,110,.35)'; })
+    .linkColor(l => hot(l) ? 'rgba(255,126,219,.95)' : gsel ? 'rgba(149,138,173,.06)'
+      : l.kinds.some(k => k !== 'link') ? 'rgba(54,249,246,.4)' : 'rgba(184,147,255,.18)')
+    .linkOpacity(1).linkWidth(l => hot(l) ? .4 : 0)
+    .linkDirectionalParticles(l => hot(l) && !reduced.matches ? 3 : 0).linkDirectionalParticleWidth(1.8)
+    .linkDirectionalParticleSpeed(.006).linkDirectionalParticleColor(() => '#36f9f6')
+    .onNodeClick(n => graphPick(n.id)).onBackgroundClick(() => graphPick(null));
+  G.cameraPosition({x: 0, y: 260, z: 360});
+  G.controls().autoRotateSpeed = .35;
+  new ResizeObserver(() => G.width(gbox.clientWidth).height(gbox.clientHeight)).observe(gbox);
+}
+const fit = () => setTimeout(() => G && !gsel && G.zoomToFit(reduced.matches ? 0 : 800, 20, n => glayout === 'galaxy' || n.nb.size > 0), glayout === 'galaxy' ? 300 : 2500);
+const hot = l => gsel && (nid(l.source) === gsel || nid(l.target) === gsel);
+function layout(nodes){
+  nodes.forEach(n => glayout === 'galaxy' ? Object.assign(n, galaxy(n)) : (n.fx = n.fy = n.fz = undefined));
+}
+function graphPick(id){
+  gsel = id; graphPaint();
+  const n = id && G && gdata.by.get(id);
+  if(n){ const r = Math.hypot(n.x, n.z), [dx, dz] = r < 30 ? [0, 1] : [n.x / r, n.z / r];  // look in from outside the disc
+    G.cameraPosition({x: n.x + dx * 170, y: n.y + 90, z: n.z + dz * 170}, n, reduced.matches ? 0 : 1200); }
+}
+function graphPaint(){
+  if(!gbox.isConnected) return;
+  const d = gdata;
+  if(G){
+    G.resumeAnimation(); G.width(gbox.clientWidth).height(gbox.clientHeight);
+    G.controls().autoRotate = !gsel && !reduced.matches;
+    G.nodeColor(G.nodeColor()).linkColor(G.linkColor()).linkWidth(G.linkWidth()).linkDirectionalParticles(G.linkDirectionalParticles());
+  }
+  gbox.querySelector('.msg')?.remove();
+  const msg = !d ? 'Loading…' : d.error || (!webgl ? 'No WebGL in this browser: use the list.' : !G ? "The graph library isn't installed: run install.sh again. The list still works." : '');
+  if(msg) gbox.insertAdjacentHTML('beforeend', `<p class="msg">${esc(msg)}</p>`);
+  if(!d) return $('#gside').innerHTML = '';
+  const row = (id, note) => { const n = d.by.get(id);
+    return `<button class="gn" data-gnode="${esc(id)}" style="--c:${gcolor(n.group)}" title="${esc(id)}"><i></i><span>${esc(n.title)}</span><small>${esc(note)}</small></button>`; };
+  let html;
+  if(gsel){
+    const n = d.by.get(gsel), why = [];
+    d.links.forEach(l => { const a = nid(l.source), b = nid(l.target);
+      if(a === gsel) why.push([b, l.kinds.join(', ') + ' →']); else if(b === gsel) why.push([a, '← ' + l.kinds.join(', ')]); });
+    html = `<h3>${esc(n.title)}</h3><p>${esc(n.group)}${n.type ? ', ' + esc(n.type) : ''}, ${why.length} linked</p>
+      <button class="f" data-page="${esc(n.url)}" data-name="${esc(n.title)}">Open</button> <button class="f" data-gnode="">Clear</button>
+      <p></p>${why.sort((x, y) => x[1].localeCompare(y[1])).map(([id, w]) => row(id, w)).join('')}`;
+  } else {
+    const list = gq ? d.nodes.filter(n => matches(gq, n.title + ' ' + n.id)) : [...d.nodes].sort((a, b) => b.nb.size - a.nb.size);
+    html = `<p>${d.nodes.length} pages, ${d.links.length} links${d.missing.length ? `, ${d.missing.length} names that match no page` : ''}.
+      ${gq ? `${list.length} match the filter.` : 'Most linked first; type in the filter to find a page.'}</p>${list.slice(0, 60).map(n => row(n.id, n.nb.size)).join('')}`;
+  }
+  $('#gside').innerHTML = html;
+}
+
 // ---- viewer ----
 let current = null, showRaw = false;
 function open(f){
@@ -502,7 +627,7 @@ $('#projects').addEventListener('click', e => { const b = e.target.closest('butt
 $('#wikis').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return;
   wiki = wikis.find(w => w.path === b.dataset.w); render('all'); });
 $('#feed').addEventListener('click', e => {
-  const b = e.target.closest('.frow,[data-page],[data-dir],[data-cmd],[data-section],[data-gen],[data-status],[data-type],[data-fold],[data-wtab],[data-pgroup],[data-reset],#more'); if(!b) return;
+  const b = e.target.closest('.frow,[data-page],[data-dir],[data-cmd],[data-section],[data-gen],[data-status],[data-type],[data-fold],[data-wtab],[data-pgroup],[data-reset],[data-glayout],[data-gnode],#more'); if(!b) return;
   e.preventDefault();
   const d = b.dataset, flip = (set, v) => set.has(v) ? set.delete(v) : set.add(v);
   if(b.id==='more'){ limit += PAGE; render('none'); }
@@ -513,6 +638,8 @@ $('#feed').addEventListener('click', e => {
   else if(d.fold){ flip(closed, d.fold); render('none'); }
   else if(d.wtab){ wtab = d.wtab; render('all'); }
   else if(d.pgroup){ pgroup = d.pgroup; render('none'); }
+  else if(d.glayout){ glayout = d.glayout; if(G){ layout(G.graphData().nodes); G.d3ReheatSimulation(); fit(); } render('none'); }
+  else if('gnode' in d) graphPick(d.gnode || null);
   else if('reset' in d){ fStatus.clear(); fType.clear(); upd = 'any'; $('#q').value = ''; render('none'); }
   else if(d.url) open(byUrl(d.url));
   else if(d.page) open({kind:'md', name:d.name, url:d.page, project:wiki?.path});
@@ -527,7 +654,8 @@ $('#viewer').addEventListener('close', () => { $('#vbody').innerHTML = ''; if(hi
 addEventListener('popstate', () => { if($('#viewer').open) $('#viewer').close(); });
 $('#raw').onclick = () => { showRaw = !showRaw; body(); };
 $('#copy').onclick = () => copy(location.origin + current.url, 'Link copied');
-addEventListener('keydown', e => { if(e.key==='/' && document.activeElement!==$('#q') && !$('#viewer').open){ e.preventDefault(); $('#q').focus(); } });
+addEventListener('keydown', e => { if(e.key==='/' && document.activeElement!==$('#q') && !$('#viewer').open){ e.preventDefault(); $('#q').focus(); }
+  if(e.key==='Escape' && gsel && !$('#viewer').open && gbox.isConnected) graphPick(null); });
 // new files appear (and animate in) when you come back to the tab, and every minute while it's open
 document.addEventListener('visibilitychange', () => { if(!document.hidden) load('new'); });
 setInterval(() => { if(!document.hidden && !$('#viewer').open) load('new'); }, 60e3);

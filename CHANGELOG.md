@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/), tagged `vX.Y.Z`.
 
+## [1.2.0] - 2026-12-20
+
+### Added
+
+- A wiki's **Graph** tab on the artifacts front page: its pages as glowing points in 3D, and their links as lines
+  (Markdown links, and the `parent`, `depends_on`, `blocks`, `concepts` and `entities` fields). Galaxy (fixed spiral
+  arms, one per kind of page) or network (force) layout; pick a page to light up its neighbours and see why each is
+  linked, then open it. A list beside it works without WebGL. Data: `/.artifacts/api/graph?wiki=<path>`. `install.sh`
+  downloads its library, [3d-force-graph](https://github.com/vasturiano/3d-force-graph) 1.81.0 (MIT), pinned by
+  checksum; re-run it on existing machines.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added
@@ -42,6 +53,7 @@ Split out of [dotfiles](https://github.com/spanthetree/dotfiles) 8.7.1, with its
 - The Claude rules are linked as `~/.claude/rules/project-wiki.md` and `project-wiki-artifacts.md`.
 - The WSL firewall rule is `project-wiki-artifacts`; the old `dotfiles-artifacts` rule is removed with it.
 
+[1.2.0]: https://github.com/spanthetree/project-wiki/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/spanthetree/project-wiki/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/spanthetree/project-wiki/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/spanthetree/project-wiki/releases/tag/v1.0.0

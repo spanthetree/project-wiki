@@ -38,6 +38,8 @@ CONFIG = os.path.expanduser('~/.config/project-wiki/artifacts')  # per machine, 
 BASE_FILE = os.path.expanduser('~/.config/project-wiki/artifacts-url')  # per machine: the address behind a proxy
 MERMAID_JS = os.path.expanduser('~/.local/share/project-wiki/mermaid.min.js')  # install.sh downloads it
 MERMAID_URL = '/.artifacts/mermaid.min.js'  # a hidden path, so it can't hide a file in ~/Software
+FORCEGRAPH_JS = os.path.expanduser('~/.local/share/project-wiki/3d-force-graph.min.js')  # install.sh downloads it too
+FORCEGRAPH_URL = '/.artifacts/3d-force-graph.min.js'
 UI = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'ui')  # the front page and its fonts, in the repo
 KINDS = {'.html': 'html', '.htm': 'html', '.md': 'md', '.pdf': 'pdf', '.png': 'img', '.jpg': 'img', '.jpeg': 'img',
          '.gif': 'img', '.webp': 'img', '.svg': 'img'}
@@ -172,6 +174,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.json(recent(top, 3000) if proj else dict(recent(), projects=projects()))
         if rel == '/.artifacts/api/wikis':
             return self.json(wikis())
+        if rel == FORCEGRAPH_URL:
+            return self.asset(FORCEGRAPH_JS, 'text/javascript; charset=utf-8')
+        if rel == '/.artifacts/api/graph':
+            w = urllib.parse.parse_qs(url.query).get('wiki', [''])[0]
+            top = os.path.join(ROOT, w)
+            if not w or hidden(w) or not served(top) or private(top) or wiki_of(top) != os.path.realpath(top):
+                self.send_error(404)
+                return None
+            return self.json(graph(os.path.realpath(top)))
         if rel.startswith('/.artifacts/fonts/') and rel.endswith('.woff2') and '/' not in rel[18:]:
             return self.asset(os.path.join(UI, 'fonts', rel[18:]), 'font/woff2', cors=True)
         if rel == '/' and url.query != 'ls':
@@ -581,6 +592,68 @@ def wiki_docs(wiki):
             o['artifacts'] = live.get(o['real'], [])
         del o['real']
     return out
+
+
+NAV = {'index.md', 'log.md', 'board.md'}  # generated navigation: it links to everything, so it stays out of the graph
+TYPED = {'parent': 'parent', 'depends_on': 'depends on', 'blocks': 'depends on', 'concepts': 'concept',
+         'entities': 'entity'}  # frontmatter fields that name other pages, and the edge each makes
+
+
+def graph(wiki):
+    """The wiki's Markdown pages as nodes, and as edges their links to each other and the frontmatter fields that name
+    other pages (parent, depends_on, blocks, concepts, entities), for the front page's Graph tab. blocks is stored the
+    other way round, as depends on. raw/, site/ and the generated navigation (index, log, boards) are left out;
+    missing lists the frontmatter names that match no page."""
+    rows = items(wiki)
+    by_id = {r['id']: os.path.relpath(r['page'], wiki) for r in rows if r['page']}
+    types = {by_id[r['id']]: r['type'] for r in rows if r['page']}
+    nodes, pages = {}, {}
+    for d, dirs, files in os.walk(wiki):
+        dirs[:] = sorted(x for x in dirs if not x.startswith('.') and x not in SKIP and not (d == wiki and x in ('raw', 'site')))
+        for n in sorted(files):
+            path = os.path.join(d, n)
+            rel = os.path.relpath(path, wiki).replace(os.sep, '/')
+            if not n.endswith('.md') or n.startswith('.') or n in NAV or private(path):
+                continue
+            with open(path, encoding='utf-8', errors='replace') as f:
+                text = f.read(1 << 18)
+            meta, body = frontmatter(text)
+            h = re.search(r'^#\s+(.+)$', body, re.M)
+            top = rel.split('/')[0] if '/' in rel else 'wiki'
+            group = ('items' if rel in types else 'item notes' if n in ('handoff.md', 'notes.md')
+                     else 'decisions' if '/decisions/' in rel else top)
+            nodes[rel] = {'id': rel, 'title': meta.get('title', '').strip('"') or (h.group(1).strip() if h else n[:-3]),
+                          'group': group, 'type': types.get(rel, ''), 'url': href(path)}
+            pages[rel] = (d, meta, text)
+    edges, missing = {}, []
+
+    def edge(a, b, kind):
+        if a != b:
+            edges.setdefault((a, b), set()).add(kind)
+    for rel, (d, meta, text) in pages.items():
+        for t in LINK.findall(text):
+            if ':' not in t:
+                tgt = os.path.relpath(os.path.normpath(os.path.join(d, urllib.parse.unquote(t))), wiki).replace(os.sep, '/')
+                if tgt in nodes:
+                    edge(rel, tgt, 'link')
+        for field, kind in TYPED.items():
+            for v in (x.strip() for x in meta.get(field, '').strip('[]').split(',')):
+                if not v:
+                    continue
+                if field in ('concepts', 'entities'):
+                    tgt = next((p for p in ([f'concepts/{v}.md'] if field == 'concepts' else
+                                            [f'entities/{v}.md', f'repos/{v}.md']) if p in nodes), None)
+                else:
+                    tgt = by_id.get(v)
+                if tgt is None:
+                    missing.append(f'{rel}: {field} {v}')
+                elif field == 'blocks':
+                    edge(tgt, rel, kind)
+                else:
+                    edge(rel, tgt, kind)
+    return {'nodes': list(nodes.values()),
+            'links': [{'source': a, 'target': b, 'kinds': sorted(k)} for (a, b), k in sorted(edges.items())],
+            'missing': missing}
 
 
 class _Bytes:  # what send_head returns: copyfile() reads it, then it's closed
