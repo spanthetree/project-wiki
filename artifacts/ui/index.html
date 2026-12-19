@@ -424,6 +424,7 @@ const order = (a, b) => sort === 'name' ? a.id.localeCompare(b.id)
 
 function renderWiki(q, animate){
   const its = wiki.items, ids = new Set(its.map(i => i.id));
+  fType = new Set([...fType].filter(t => its.some(i => i.type === t)));  // a type this wiki lacks has no chip to turn it off
   const kids = {}; its.forEach(i => { if(i.parent && ids.has(i.parent)) (kids[i.parent] ||= []).push(i); });
   const tops = its.filter(i => !(i.parent && ids.has(i.parent)));
   const docs = wiki.docs || [];
