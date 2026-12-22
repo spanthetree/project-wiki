@@ -4,7 +4,7 @@
 
 - `tests/lint.sh`: bash and Python syntax, shellcheck, PowerShell parsing (with pwsh). Seconds; run it before every commit.
 - `tests/run.sh [-i image] [-v] [scenario]`: each scenario in fresh `ubuntu:24.04` and `ubuntu:26.04` containers (needs
-  docker). `artifacts` serves a fixture `~/Software`; `wiki` covers the commands, hooks, `agent-wiki`, the move from
+  docker). `artifacts` tests the default root, a custom root and linked worktree discovery; `wiki` covers the commands, hooks, `agent-wiki`, the move from
   dotfiles' layout and uninstall. Add to a scenario for each change rather than testing by hand.
 - CI (`.github/workflows/checks.yml`) runs both, and gitleaks over the whole history.
 

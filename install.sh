@@ -6,7 +6,7 @@
 #   --uninstall  take all of it out again; your wikis, ~/.config/project-wiki and the apt packages stay
 #   --no-deps    skip apt and the mermaid and 3d-force-graph downloads (a caller such as dotfiles installs them)
 # Per machine, never in the repo: ~/.config/project-wiki/wikis (which wikis, and the repos each takes),
-# ~/.config/project-wiki/artifacts (firewall=open: other machines may connect), ~/.config/project-wiki/artifacts-url.
+# ~/.config/project-wiki/artifacts (root=~/Software by default, firewall=open: other machines may connect), ~/.config/project-wiki/artifacts-url.
 set -euo pipefail
 REPO=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 CONF=$HOME/.config/project-wiki
@@ -89,7 +89,7 @@ migrate() {  # from dotfiles before it split this out (dotfiles 9.0.0): per-mach
   done
 }
 
-# artifacts: a user service serving ~/Software on 127.0.0.1:8765. With firewall=open in ~/.config/project-wiki/artifacts
+# artifacts: a user service serving the configured root on 127.0.0.1:8765. With firewall=open in ~/.config/project-wiki/artifacts
 # it listens on every interface; on WSL, artifacts/firewall.ps1 then lets it through the Hyper-V firewall (private
 # networks only), from an elevated PowerShell: a UAC prompt, once. Without the line, a rule left from before goes.
 fw_open() { grep -qE '^[[:space:]]*firewall[[:space:]]*=[[:space:]]*open[[:space:]]*(#.*)?$' "$CONF/artifacts" 2>/dev/null; }
@@ -103,7 +103,7 @@ setup_artifacts() {
   if user_systemd; then
     systemctl --user daemon-reload
     systemctl --user enable -q artifacts.service && systemctl --user restart artifacts.service  # restart: a new script
-    log "artifacts: serving ~/Software on port 8765, $(fw_open && echo 'open to other machines' || echo 'this machine only') (artifacts url <file> prints its address)"
+    log "artifacts: serving the configured root on port 8765, $(fw_open && echo 'open to other machines' || echo 'this machine only') (artifacts url <file> prints its address)"
   else
     warn "artifacts: no user systemd here; run 'artifacts serve' yourself"
   fi

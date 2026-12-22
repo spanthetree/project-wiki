@@ -20,7 +20,7 @@ a `git pull`: it changes only what's out of date.
 | `--uninstall` | takes it all out again (see below) |
 | `--no-deps` | skips apt and the mermaid download, for a caller that installs them itself |
 
-Then tell it which wikis you have: [wikis](wiki.md#setting-up-a-machine).
+[Choose the directory Atlas serves](artifacts.md#choose-a-root) and [configure your wiki routes](wiki.md#setting-up-a-machine).
 
 ## Through dotfiles
 
@@ -48,7 +48,7 @@ None of these are in the repo; each machine has its own.
 | File | Says |
 |---|---|
 | `~/.config/project-wiki/wikis` | which wikis this machine has, and the repos each takes ([wikis](wiki.md)) |
-| `~/.config/project-wiki/artifacts` | `firewall=open`: other machines may reach the artifacts server ([artifacts](artifacts.md)) |
+| `~/.config/project-wiki/artifacts` | `root=~/Projects` selects the served directory (default `~/Software`). `firewall=open`: other machines may reach the artifacts server ([artifacts](artifacts.md)) |
 | `~/.config/project-wiki/artifacts-url` | the server's address behind a reverse proxy |
 | `PROJECT_WIKIS` | more wikis, colon-separated (they take no new repos) |
 

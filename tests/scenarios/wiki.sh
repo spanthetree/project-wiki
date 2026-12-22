@@ -1,7 +1,8 @@
 # shellcheck shell=bash  # sourced by tests/lib.sh
 # wiki: repos kept in step with the wiki their path routes them to, Claude Code's hooks, agent-wiki, and install.sh:
 # the move from dotfiles' layout, the hooks only while a wiki is configured, --check and --uninstall.
-S=$HOME/Software
+export GHQ_ROOT=$HOME/Projects
+S=$GHQ_ROOT
 WK=$S/github.com/tester/notes
 row() { awk -F'\t' -v r="$1" '$4 == r {print $1}' "$WK/items.tsv"; }  # row <repo>: its item's id
 
@@ -53,6 +54,9 @@ wiki add "$S/git/Addon" >/dev/null
 ok "  from a linked repo's real folder (a session's cwd): the link's" eval "wiki of /tmp/addon | grep -q 'tracked as addon'"
 
 step "Claude Code hooks"
+ln -s "$S/git/Legacy" "$S/alias"
+out=$(printf '{"session_id":"custom-root","prompt":"check ~/Projects/alias"}' | wiki hook prompt)
+ok "prompt recognizes a home-relative path under GHQ_ROOT" grep -q 'tracked as legacy' <<<"$out"
 mkdir -p /tmp/stub && printf '#!/bin/sh\necho "claude $*"\n' > /tmp/stub/claude && chmod +x /tmp/stub/claude
 H() { PATH=/tmp/stub:$PATH wiki hook "$1"; }
 printf '{"type":"assistant","message":{"content":[{"type":"tool_use"}]}}\n' > /tmp/tr.jsonl
@@ -73,7 +77,7 @@ no "unchanged handoff rejected" agent-wiki check legacy "$digest"
 echo updated >> "$WK/projects/legacy/handoff.md"
 ok "changed accepted" agent-wiki check legacy "$digest"
 mkdir -p ~/elsewhere/legacy/sub && git -C ~/elsewhere/legacy init -q  # a repo outside ghq's tree, as ~/dotfiles
-ok "a repo outside ~/Software: its item by folder name" eval "agent-wiki start ~/elsewhere/legacy/sub | grep -q 'tracked as legacy'"
+ok "a repo outside the configured root: its item by folder name" eval "agent-wiki start ~/elsewhere/legacy/sub | grep -q 'tracked as legacy'"
 
 step "uninstall"
 ./install.sh --uninstall </dev/null >/dev/null

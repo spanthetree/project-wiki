@@ -55,7 +55,7 @@ title: "…"               # quoted
 parent: <id>             # omit on top-level projects
 phase: 0                 # optional, project-specific; board.md groups items by it
 status: open             # open | in-progress | done | dropped | removed (repo gone: kept, out of items.tsv); a tracker's state wins when there is one
-repo: <host>/<owner>/<repo>   # ghq path under ~/Software; omit when unknown or the work is in the wiki
+repo: <host>/<owner>/<repo>   # ghq path relative to the repo root (GHQ_ROOT); omit when unknown or the work is in the wiki
 other_repos: []          # optional: more repos the item changes (same branch name)
 branch:                  # optional
 prs: []                  # optional, URLs

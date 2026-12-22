@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/), tagged `vX.Y.Z`.
 
+## Unreleased
+
+- Set `root=` in `~/.config/project-wiki/artifacts` to browse files wherever your projects live. The default is `~/Software`.
+- Skip linked Git worktrees when discovering wikis, projects and recent files.
+- Recognize home-relative paths under a custom `GHQ_ROOT` in agent prompts.
+- Update the logo subtitle and README alt text.
+
 ## [1.2.1] - 2026-12-20
 
 ### Fixed
@@ -49,7 +56,7 @@ Split out of [dotfiles](https://github.com/spanthetree/dotfiles) 8.7.1, with its
 - `install.sh`: installs on its own, on any Linux or WSL (`--check`, `--uninstall`, `--no-deps`). It installs its
   apt packages and the mermaid copy itself.
 - The artifacts server runs on plain Linux too, not only WSL: it listens on loopback unless `firewall=open`.
-- `agent-wiki` matches a repo outside `~/Software` to the item named like its folder (before: `~/dotfiles` only).
+- `agent-wiki` matches a repo outside the repo root to the item named like its folder (before: `~/dotfiles` only).
 
 ### Changed
 

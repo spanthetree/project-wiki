@@ -14,11 +14,26 @@ ghq get spanthetree/project-wiki                                   # or: git clo
 "$(ghq root)/github.com/spanthetree/project-wiki/install.sh"       # --check, --uninstall
 ```
 
-A project wiki is a git repo of Markdown pages, one folder per project and per task, that coding agents read at the start of a session and update before they stop. project-wiki keeps those wikis in step with your repos and your agents, and shows them, with everything else under `~/Software`, in a browser. Part of [dotfiles](https://github.com/spanthetree/dotfiles), which installs it, and installable on its own.
+A project wiki is a git repo of Markdown pages, one folder per project and per task, that coding agents read at the start of a session and update before they stop. project-wiki keeps those wikis in step with your repos and your agents, and lets you browse wikis and files from a directory you choose. Part of [dotfiles](https://github.com/spanthetree/dotfiles), which installs it, and installable on its own.
 
 - **`wiki`** routes each repo to the wiki that tracks it, gives new repos a project page, and adds Claude Code hooks: a session that starts in a tracked repo (or names one) is told to read the item and to write its handoff. A session that ends without one gets a handoff written from its transcript.
 - **`agent-wiki start | check`** is the same start and handoff check for any agent (Codex, OpenCode, Claude Code), with no hooks needed.
-- **`artifacts`** serves `~/Software` on `127.0.0.1:8765`: recent files by project, your wikis as a filterable tree of items, and Markdown rendered with diagrams, checkboxes and callouts. `artifacts url <file>` prints a file's address.
+- **`artifacts`** serves your projects on `127.0.0.1:8765`. It shows recent files by project, your wikis as a filterable tree of items, and Markdown rendered with diagrams, checkboxes and callouts. `artifacts url <file>` prints a file's address. Discovery skips linked Git worktrees.
+
+## Choose your project directory
+
+Atlas defaults to `~/Software`. You can point it wherever your projects live. In
+`~/.config/project-wiki/artifacts`, add or update the `root` line. Keep any existing firewall setting.
+
+```ini
+root=~/Projects
+```
+
+Run `systemctl --user restart artifacts`. The root controls what Atlas discovers and serves, including
+what other machines can read if you enabled network access. See [browser settings](docs/artifacts.md#choose-a-root).
+
+If you also use `wiki` and `agent-wiki`, [set `GHQ_ROOT` and your wiki routes](docs/wiki.md#setting-up-a-machine)
+to match your checkout locations.
 
 ## Docs
 

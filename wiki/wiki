@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Keep project wikis (see docs/wiki.md) in step with the repos under ~/Software, and with Claude Code.
+"""Keep project wikis (see docs/wiki.md) in step with the repos under GHQ_ROOT (default ~/Software), and with Claude Code.
 
   wiki list                 the wikis: ~/.config/project-wiki/wikis, then $PROJECT_WIKIS
   wiki of <path|id>         the wiki item for a repo (or a folder in one), or an item id
@@ -11,7 +11,7 @@
   wiki claude install|remove|check   the hooks and the wikis' folders in ~/.claude/settings.json (the installer)
 
 ~/.config/project-wiki/wikis, one wiki per line: its folder, then the repos it takes (ghq paths, * as in a shell glob):
-  ~/Software/github.com/me/wiki   github.com/me/* git/*
+  ~/Projects/github.com/me/wiki   github.com/me/* git/*
 The first wiki whose pattern matches a new repo gets it. A wiki is a repo with items.tsv at its root; when it has
 tools/gen.py, that regenerates items.tsv after a change, otherwise this script edits items.tsv itself.
 """
@@ -165,9 +165,9 @@ def repo_of(path):
 
 
 def linked():
-    """Repos that live out of ~/Software, linked in at a repo's place (git/<name>, host/owner/<name>), such as a game
+    """Repos that live outside the configured repo root, linked in at a repo's place (git/<name>, host/owner/<name>), such as a game
     addon that must stay in the game's folder: {its real folder: the link}."""
-    links = glob.glob(os.path.join(GHQ, 'git', '*')) + glob.glob(os.path.join(GHQ, '*.*', '*', '*'))
+    links = glob.glob(os.path.join(glob.escape(GHQ), 'git', '*')) + glob.glob(os.path.join(glob.escape(GHQ), '*.*', '*', '*'))
     return {os.path.realpath(p): p for p in links if os.path.islink(p) and os.path.exists(os.path.join(p, '.git'))}
 
 
@@ -342,10 +342,13 @@ def reply(event, text):
 
 
 def mentioned(prompt):
-    """Items a prompt points at: a path under ~/Software, an item id, or a repo's name, as a whole word."""
+    """Items a prompt points at: a path under the configured repo root, an item id, or a repo's name, as a whole word."""
     found = []
-    for m in re.finditer(r'(?:~|' + re.escape(HOME) + r')/Software/[^\s\'"`)]+|' + re.escape(GHQ) + r'/[^\s\'"`)]+', prompt):
-        found += find(m.group(0).replace('~', HOME, 1))[:1]
+    root = re.escape(GHQ)
+    if GHQ.startswith(HOME + '/'):
+        root = '(?:~|' + re.escape(HOME) + ')' + re.escape(GHQ[len(HOME):])
+    for m in re.finditer(root + r'/[^\s\'"`)]+', prompt):
+        found += find(os.path.expanduser(m.group(0)))[:1]
     words = set(re.findall(r'[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]', prompt.lower()))
     for w, _ in wikis():
         for r in items(w):

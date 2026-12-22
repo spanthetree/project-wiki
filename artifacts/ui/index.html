@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111018">
 <title>artifacts</title>
-<!-- the front page of artifacts/artifacts: recent files under ~/Software and the project wikis.
+<!-- the front page of artifacts/artifacts: recent files under the configured root and the project wikis.
      Data: /.artifacts/api/recent, /.artifacts/api/wikis and /.artifacts/api/graph. Plain JS, no build; the Graph tab
      loads /.artifacts/3d-force-graph.min.js (install.sh downloads it) when it's first opened. -->
 <style>
@@ -247,7 +247,7 @@ dialog::backdrop{background:#05030ccc}
       <ul class="projects" id="projects"></ul></details>
     <details id="wikis-d" hidden><summary><h2>Wikis</h2><span class="cur" id="wikis-cur"></span></summary>
       <ul class="projects" id="wikis"></ul></details>
-    <a class="browse" href="/?ls">Browse all of ~/Software</a>
+    <a class="browse" href="/?ls">Browse all files</a>
   </nav>
   <section class="feed" id="feed" aria-live="polite"></section>
 </main>
@@ -269,7 +269,8 @@ const KIND = {html:'HTML', md:'Markdown', code:'Code', img:'Image', pdf:'PDF', d
 const PAGE = 100;  // rows shown before "Show more"
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const short = p => p ? p.split('/').pop() : '~/Software';
+let root = '';
+const short = p => p ? p.split('/').pop() : root;
 // a filter matches when every word of it is in the text; - _ / . count as spaces, so "network lab" finds aws-network-lab
 const words = s => s.toLowerCase().split(/[\s\-_/.]+/).filter(Boolean);
 const matches = (q, text) => { const t = ' ' + words(text).join(' '); return words(q).every(w => t.includes(w)); };
@@ -279,7 +280,7 @@ const day = t => { const a=new Date(t), b=new Date(now), diff=Math.round((new Da
   return diff===0?'Today':diff===1?'Yesterday':a.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'}); };
 
 let files = [], allProjects = [], wikis = [], seen = new Set(), project = null, wiki = null, section = 'all', limit = PAGE, error = '';
-const byProject = {};  // a project's files, all of them (files has only the newest across ~/Software)
+const byProject = {};  // a project's files, all of them (files has only the newest across the root)
 // the wiki view's filters; they live in the address (#wiki=…&status=…) so a filtered view can be bookmarked
 const DEFAULT_STATUS = ['open', 'in-progress'];
 let wtab = 'items', fStatus = new Set(DEFAULT_STATUS), fType = new Set(), upd = 'any', sort = 'updated', pgroup = 'all', hideGen = true;
@@ -333,6 +334,8 @@ async function load(animate){
     const [r, w, pr] = await Promise.all(urls.map(u => fetch(u).then(r => { if(!r.ok) throw r.status; return r.json(); })));
     const sig = JSON.stringify([r, w, pr, project]);
     if(sig === load.sig && !error && animate !== 'all') return;  // nothing changed: keep the rows as they are
+    root = r.root;
+    $('.browse').textContent = 'Browse all of ' + root;
     load.sig = sig; files = r.files; allProjects = r.projects; wikis = w.wikis; error = '';
     if(pr) byProject[project] = pr.files;
   } catch(e) { error = `Couldn't reach the server (${e}).`; load.sig = null; }
@@ -349,7 +352,7 @@ function render(animate = 'none'){
   // the ones with recent files first, newest first (files come that way), then the other repos by name
   const projs = [...new Set([...files.map(f => f.project), ...allProjects])];
   $('#projects').innerHTML = [['All projects', null], ...projs.map(p => [short(p), p])]
-    .map(([label,p]) => `<li><button aria-pressed="${!wiki && project===p}" data-p="${esc(p ?? '')}" data-all="${p===null}" title="${esc(p ?? '~/Software')}"><span>${esc(label)}</span></button></li>`).join('');
+    .map(([label,p]) => `<li><button aria-pressed="${!wiki && project===p}" data-p="${esc(p ?? '')}" data-all="${p===null}" title="${esc(p ?? root)}"><span>${esc(label)}</span></button></li>`).join('');
   $('#wikis-d').hidden = !wikis.length;
   $('#projects-cur').textContent = !wiki && project !== null ? short(project) : '';
   $('#wikis-cur').textContent = wiki ? wiki.name : '';
@@ -369,7 +372,7 @@ function render(animate = 'none'){
     `<button class="f" aria-pressed="${section===k}" data-section="${k}">${label}<span class="n">${counts[k]}</span></button>`).join('')}</div>`
     + (gen ? `<div class="fg"><button class="f" data-gen aria-pressed="${hideGen}" title="board.md and items.tsv, made by the wiki's gen.py">Hide generated<span class="n">${gen}</span></button></div>` : '') + '</div>';
   const head = project === null ? '' : `<h1 class="ptitle">${esc(short(project))}</h1>
-    <p class="ppath"><a href="/${esc(project)}/" data-dir="/${esc(project)}/">~/Software/${esc(project)}</a></p>`;
+    <p class="ppath"><a href="/${esc(project)}/" data-dir="/${esc(project)}/">${esc(root)}/${esc(project)}</a></p>`;
   const all = matching.filter(f => section === 'all' || sectionOf(f) === section);
   if(!all.length) return $('#feed').innerHTML = head + tabs + `<p class="empty">${pool.length ? `No files match “${esc(q)}”. Clear the filter to see everything.` : 'No files here yet.'}</p>`;
   const shown = all.slice(0, limit), groups = {}; let n = 0;
@@ -428,7 +431,7 @@ function renderWiki(q, animate){
   const kids = {}; its.forEach(i => { if(i.parent && ids.has(i.parent)) (kids[i.parent] ||= []).push(i); });
   const tops = its.filter(i => !(i.parent && ids.has(i.parent)));
   const docs = wiki.docs || [];
-  const head = `<h1 class="ptitle">${esc(wiki.name)}</h1><p class="ppath"><a href="${esc(wiki.url)}" data-dir="${esc(wiki.url)}">~/Software/${esc(wiki.path)}</a></p>
+  const head = `<h1 class="ptitle">${esc(wiki.name)}</h1><p class="ppath"><a href="${esc(wiki.url)}" data-dir="${esc(wiki.url)}">${esc(root)}/${esc(wiki.path)}</a></p>
     <div class="wtabs" role="group" aria-label="Wiki sections"><button data-wtab="items" aria-pressed="${wtab==='items'}">Items<span class="n">${its.length}</span></button><button data-wtab="pages" aria-pressed="${wtab==='pages'}">Pages<span class="n">${docs.length}</span></button><button data-wtab="graph" aria-pressed="${wtab==='graph'}">Graph</button></div>`;
   if(wtab === 'graph') return graphShow(head, q);
   $('#feed').innerHTML = head + (wtab === 'items' ? itemsHtml(q, tops, kids, animate) : pagesHtml(q, docs, animate));

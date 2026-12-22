@@ -5,6 +5,8 @@ Markdown pages (its main page, `handoff.md`, notes). Agents read the item at the
 handoff at the end. Every wiki follows one shared schema, [`wiki/schema.md`](../wiki/schema.md); a wiki's own
 `CLAUDE.md` adds what's particular to it and wins where they differ.
 
+The [browser root](artifacts.md#choose-a-root) controls which wikis appear in the browser. Linked Git worktrees are skipped during discovery.
+
 ## items.tsv
 
 The wiki generates it (with its `tools/gen.py`, when it has one; otherwise `wiki` edits it). A header, then one
@@ -21,12 +23,21 @@ and the artifacts front page read this file, so keep its format.
 
 ## Setting up a machine
 
-1. Clone each wiki under `~/Software` (`ghq get <wiki repo>`).
+The `wiki` and `agent-wiki` commands use `GHQ_ROOT` to locate repos. It defaults to `~/Software`.
+The [Atlas root](artifacts.md#choose-a-root) controls browser discovery and serving independently.
+For example, if your projects live in `~/Projects`, use `root=~/Projects` for Atlas and add the
+following to the shell environment that starts your agents.
+
+```sh
+export GHQ_ROOT="$HOME/Projects"
+```
+
+1. Clone each wiki under your project directory (`ghq get <wiki repo>`).
 2. Write `~/.config/project-wiki/wikis`: one line per wiki, its folder, then the repos it takes, as ghq paths with
    shell globs. The first wiki that matches a repo gets it, so a work wiki and a personal one sit side by side:
    ```
-   ~/Software/github.com/<you>/wiki      github.com/<you>/* git/notes
-   ~/Software/git.example.com/team/wiki  git.example.com/*
+   ~/Projects/github.com/<you>/wiki      github.com/<you>/* git/notes
+   ~/Projects/git.example.com/team/wiki  git.example.com/*
    ```
    Keep work repos out of a personal wiki's patterns: list `git/<name>` repos one by one rather than `git/*`.
 3. Run `install.sh` again. It adds the Claude Code hooks, then `wiki sync` gives every routed repo a project stub.
@@ -65,7 +76,7 @@ Nothing commits or pushes a wiki for you.
 
 `agent-wiki start <path or id>` prints the item's context and a digest of its handoff; `agent-wiki check <path or id>
 <digest>` exits 0 only once the handoff has changed. Agents without hooks (Codex, OpenCode) are told to run these;
-a repo outside `~/Software`, such as `~/dotfiles`, is matched to the item named like its folder.
+a repo outside the configured repo root, such as `~/dotfiles`, is matched to the item named like its folder.
 
 ## Trust
 
