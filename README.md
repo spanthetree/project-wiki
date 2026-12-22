@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.svg" alt="project-wiki: project wikis for coding agents, and ~/Software in the browser. wiki, agent-wiki, artifacts, Claude Code, Codex, OpenCode" width="780">
+  <img src="docs/logo.svg" alt="project-wiki: Project wiki for coding agents in the browser. wiki, agent-wiki, artifacts, Claude Code, Codex, OpenCode" width="780">
 </p>
 
 <p align="center">

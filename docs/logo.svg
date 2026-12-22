@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="228" viewBox="0 0 780 228" role="img" aria-label="project-wiki: project wikis for coding agents, and ~/Software in the browser">
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="228" viewBox="0 0 780 228" role="img" aria-label="project-wiki: Project wiki for coding agents in the browser.">
   <!-- project-wiki logo: ANSI Shadow block letters drawn as shapes (no font needed), in dotfiles' SynthWave '84 colors.
        Transparent; the text follows the viewer's light/dark setting. -->
   <style>
@@ -23,7 +23,7 @@
   <use href="#art"/>
   <rect x="120.0" y="146" width="540" height="2" fill="url(#rule)"/>
   <g font-family="'JetBrains Mono','Cascadia Mono','DejaVu Sans Mono',Consolas,monospace" text-anchor="middle">
-    <text x="390.0" y="176" font-size="16" class="desc">Project wikis for coding agents, and ~/Software in the browser</text>
+    <text x="390.0" y="176" font-size="16" class="desc">Project wiki for coding agents in the browser.</text>
     <text x="390.0" y="202" font-size="13" class="tags">wiki <tspan fill="#ff7edb">·</tspan> agent-wiki <tspan fill="#ff7edb">·</tspan> artifacts <tspan fill="#ff7edb">·</tspan> Claude Code <tspan fill="#ff7edb">·</tspan> Codex <tspan fill="#ff7edb">·</tspan> OpenCode</text>
   </g>
 </svg>
