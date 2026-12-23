@@ -90,6 +90,11 @@ ok "  then not again until 30 more" is "$(stop)" ""
 /usr/bin/python3 -c "import json; d=json.load(open('$SF')); d['checkpoint']=0; json.dump(d,open('$SF','w'))"
 ok "  never while a stop hook is running" is "$(stop ',"stop_hook_active":true')" ""
 ok "  nor with no new tool calls" is "$(stop)" ""
+OLD=~/.local/state/project-wiki/wiki-sessions/old.json  # a session file from before marks
+/usr/bin/python3 -c "import json,time; json.dump({'start': time.time()-3600, 'items': [{'wiki': '$WK', 'id': 'legacy', 'handoff': '$WK/projects/legacy/handoff.md'}]}, open('$OLD','w'))"
+touch -d '2 hours ago' "$WK/projects/legacy/handoff.md"
+ok "  a session file from before marks: rebuilt, its cwd's item counts any tool call" eval "printf '{\"session_id\":\"old\",\"cwd\":\"$S/git/Legacy\",\"transcript_path\":\"/tmp/tr.jsonl\"}' | H stop | grep -q 'on legacy'"
+ok "  and gets its marks" grep -q '"marks"' "$OLD"
 printf '{"session_id":"t4","prompt":"what about addon?"}' | H prompt >/dev/null
 SF4=~/.local/state/project-wiki/wiki-sessions/t4.json
 /usr/bin/python3 -c "import json,time; d=json.load(open('$SF4')); d['start']=time.time()-3600; json.dump(d,open('$SF4','w'))"

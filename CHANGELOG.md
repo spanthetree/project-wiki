@@ -19,6 +19,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - The Stop checkpoint and the SessionEnd backstop count an item as worked on only when a tool call names it (its
   id, wiki folder or repo path), or for the session's own repo any tool call. A mention in a prompt no longer
   triggers a handoff.
+- Sessions already running when this lands get the same: their session files are rebuilt from the wiki at the next
+  Stop or SessionEnd, and the item of the session's working directory counts any tool call.
 
 ## [1.2.1] - 2026-12-20
 

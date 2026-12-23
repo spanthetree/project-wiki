@@ -371,6 +371,17 @@ def entry(w, r, home=False):
     return {'wiki': w, 'id': r['id'], 'handoff': os.path.join(folder, 'handoff.md'), 'marks': marks, 'home': home}
 
 
+def upgrade(s, cwd):
+    """A session file from before marks: each item rebuilt from its wiki; the item of cwd's repo is home."""
+    repo = repo_of(cwd) if cwd else None
+    for i, it in enumerate(s['items']):
+        if 'marks' not in it:
+            for w, r, _ in find(it['id']):
+                if r['id'] == it['id']:
+                    s['items'][i] = entry(w, r, home=bool(repo) and r['repo'] == repo)
+                    break
+
+
 def track(s, hits):
     seen = {x['id'] for x in s['items']}
     for w, r, _ in hits[:1]:
@@ -406,9 +417,7 @@ def worked(transcript, since, its):
             tool_inputs(json.loads(line), calls)
         except ValueError:
             pass
-    # shortcut: a session file from before marks existed falls back to the id and wiki folder
-    touched = [it for it in its if calls and (it.get('home') or any(m in c for c in calls
-               for m in it.get('marks') or [it['id'], os.path.dirname(it['handoff'])]))]
+    touched = [it for it in its if calls and (it.get('home') or any(m in c for c in calls for m in it.get('marks', [])))]
     return touched, since + len(tail)
 
 
@@ -455,6 +464,9 @@ def hook(event):
     elif event == 'stop':  # the session is idle: a handoff when it has worked CHECKPOINT since the last one
         if data.get('stop_hook_active') or not s['items']:
             return
+        if any('marks' not in it for it in s['items']):
+            upgrade(s, data.get('cwd'))
+            save_session(sid, s)
         now, last = time.time(), max(s['start'], s.get('checkpoint', 0))
         # shortcut: any writer's handoff counts (a shared project handoff, say), per-session authorship if that misleads
         due = [it for it in s['items'] if now - max(last, mtime(it['handoff'])) >= CHECKPOINT]
@@ -469,6 +481,7 @@ def hook(event):
                   f'handoff. Do the `handoff` operation for each ({rules}): keep it short, change only the wiki, '
                   "don't commit. Then stop, with one line saying the handoff is written."}))
     elif event == 'session-end':
+        upgrade(s, data.get('cwd'))
         transcript = data.get('transcript_path', '')
         for it in worked(transcript, 0, [it for it in s['items'] if mtime(it['handoff']) < s['start']])[0]:
             backstop(it, transcript)
