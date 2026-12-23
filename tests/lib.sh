@@ -5,7 +5,9 @@
 #   ok <what> <command...>     the command must succeed
 #   no <what> <command...>     the command must fail
 #   is <actual> <expected>     the two strings must be equal
-set -euo pipefail
+# No pipefail: `grep -q` exits at the first match, so the command before it can fail on the closed pipe. That failed
+# `ok` checks at random, and let `no` checks pass on the very text they forbid.
+set -eu
 export DEBIAN_FRONTEND=noninteractive HOME=/root PATH=/root/.local/bin:$PATH
 apt-get update -qq >/dev/null
 apt-get install -y -qq sudo python3 curl ca-certificates git procps >/dev/null 2>&1
