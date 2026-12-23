@@ -60,17 +60,30 @@ dotfiles' `mkproject`, `getproject` and `addproject` call `wiki add`, and `rmpro
 
 ## Claude Code hooks
 
-While a wiki is configured, `install.sh` adds three hooks to `~/.claude/settings.json` (and the wikis' folders to
-`additionalDirectories`); it leaves every other hook alone.
+While a wiki is configured, `install.sh` adds four hooks to `~/.claude/settings.json` (and the wikis' folders to
+`additionalDirectories`); it leaves every other hook alone. Codex gets the same hooks from agents-dotfiles, with
+`agent-wiki codex` as its SessionStart.
 
 - **SessionStart** in a tracked repo, and **UserPromptSubmit** naming one (a path, an item id, a repo name; once per
   session per item): the session is told to do the wiki's `start`, keep the item's pages current, and write its
-  `handoff` when done.
-- **SessionEnd**: when the session did work on an item but didn't touch its handoff, a headless `claude -p` writes one
+  `handoff` when done. A repo's worktree counts as the repo, wherever it is (a scratch folder, say); any other folder
+  outside the repo root is never tracked.
+- **Stop** (the session goes idle): when it has worked on an item and 30 minutes have passed since its last
+  handoff (or its start), the hook asks the same session to write the handoff before it stops. That is a few
+  thousand tokens in a session that already has the context; it fires at most once per 30 minutes of work, and
+  never for a turn with no tool calls. Any writer's handoff resets the clock, so a handoff several sessions share
+  can delay it.
+- **Worked on** means a tool call names the item (its id, its wiki folder or its repo's path); for the repo the
+  session runs in, any tool call counts. An item only mentioned in a prompt, or in another session's message, never
+  gets a checkpoint or a backstop.
+- **SessionEnd**: when the session worked on an item but didn't touch its handoff, a headless `claude -p` writes one
   from the transcript, in the wiki only, with edit permissions and no commit. Log:
   `~/.local/state/project-wiki/wiki-backstop.log`. It runs with what the transcript says, so treat its handoff as a draft.
 
 Nothing commits or pushes a wiki for you.
+
+To keep a session out of the wikis, wherever it runs, start it with `PROJECT_WIKI_OFF=1` (`PROJECT_WIKI_OFF=1
+claude`): every hook does nothing, and the rule tells the session to leave the wikis alone.
 
 ## Any agent: agent-wiki
 

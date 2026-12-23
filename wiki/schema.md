@@ -26,7 +26,7 @@ wiki goes in its `CLAUDE.md`.
 | Kind | Where | What |
 |---|---|---|
 | index | `index.md` | the catalog of every page, one line each, by kind; the projects and items section is generated |
-| log | `log.md` | append-only timeline of ingests, syncs, queries, decisions, handoffs and lint passes |
+| log | `log.md` | append-only timeline of ingests, syncs, queries, decisions, updates, handoffs and lint passes |
 | overview | `overview.md` | the synthesis across projects: the threads, how they connect, what's next |
 | source | `sources/<raw-file-stem>.md` | one per raw source (or repo read): what it is, key takeaways, the pages it feeds |
 | entity | `entities/<kebab-name>.md` | a person, tool, system, service, machine or account; `repos/<repo>.md` is the entity kind for code repos |
@@ -141,8 +141,9 @@ The pattern's three operations, then the ones for tracking work.
   a page. Check it the way the owner looks for it: its name typed in the artifacts UI's filter, with the wiki
   picked, lists the raw copy and its source page.
 - log.md is append-only, newest at the bottom, one entry per event:
-  `## [YYYY-MM-DD] <ingest|sync|query|decision|handoff|lint> | <title>`. The prefix keeps it greppable:
-  `grep '^## \[' log.md | tail -5` shows the last five.
+  `## [YYYY-MM-DD] <ingest|sync|query|decision|update|handoff|lint> | <title>`. `update` is a change to pages that
+  is none of the others: progress on an item mid-session, say, short of a full handoff. The prefix keeps it
+  greppable: `grep '^## \[' log.md | tail -5` shows the last five.
 - A repo's own docs are the source of truth for how it works (its README, `docs/`, CLAUDE.md, CHANGELOG). Pages
   summarise and link to them, and hold what the repo doesn't: why, what's next, history. A tracker, when the wiki
   has one, is the source of truth for status.

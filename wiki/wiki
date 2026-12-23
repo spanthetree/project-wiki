@@ -7,7 +7,8 @@
                             a project marked removed comes back
   wiki remove <repo>        mark the repo's project removed (rmproject): kept, but out of items.tsv and workon
   wiki sync                 add every ghq repo a wiki's routes take that isn't in it yet
-  wiki hook <event>         Claude Code hooks: session-start, prompt, session-end (JSON on stdin)
+  wiki hook <event>         Claude Code and Codex hooks: session-start, prompt, stop, session-end (JSON on stdin);
+                            PROJECT_WIKI_OFF=1 in a session's environment turns them off for it
   wiki claude install|remove|check   the hooks and the wikis' folders in ~/.claude/settings.json (the installer)
 
 ~/.config/project-wiki/wikis, one wiki per line: its folder, then the repos it takes (ghq paths, * as in a shell glob):
@@ -34,9 +35,12 @@ STATE = os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.join(HOME, '.lo
 SESSIONS = os.path.join(STATE, 'wiki-sessions')
 SETTINGS = os.path.join(os.environ.get('CLAUDE_CONFIG_DIR') or os.path.join(HOME, '.claude'), 'settings.json')
 BIN = os.path.join(HOME, '.local', 'bin', 'wiki')
-HOOKS = {'SessionStart': 'session-start', 'UserPromptSubmit': 'prompt', 'SessionEnd': 'session-end'}
+HOOKS = {'SessionStart': 'session-start', 'UserPromptSubmit': 'prompt', 'Stop': 'stop', 'SessionEnd': 'session-end'}
 STUB = '<!-- wiki add: not read yet -->'  # in a page `wiki add` made, until a session fills it in
 BACKSTOP = 'PROJECT_WIKI_BACKSTOP'  # set in the headless session session-end starts, so its own hooks do nothing
+OFF = 'PROJECT_WIKI_OFF'  # set by the user: a session kept out of the wikis, wherever it runs
+CHECKPOINT = 30 * 60  # stop: a session that has worked this long since its item's last handoff writes one
+TOOL_CALLS = {'tool_use', 'function_call', 'custom_tool_call', 'local_shell_call'}  # Claude Code's, Codex's
 TODAY = datetime.date.today().isoformat()
 
 
@@ -151,17 +155,18 @@ def repo_of(path):
         if (p + '/').startswith(t + '/'):
             p = link + p[len(t):]
     d = p if os.path.isdir(p) else os.path.dirname(p)
-    while (d + '/').startswith(GHQ + '/'):
+    while True:  # out of the repo root too: a worktree there (a scratch folder's, say) is its main repo's
         g = os.path.join(d, '.git')
-        if os.path.isfile(g):  # a worktree (Claude Code's, Remote Control's) or submodule: its main repo's
+        if os.path.isfile(g):  # a worktree (Claude Code's, Remote Control's, anyone's) or submodule: its main repo's
             with open(g, encoding='utf-8') as f:
                 m = re.match(r'gitdir: (.+?)/\.git/', f.read())
             if m:
                 return repo_of(os.path.join(d, m.group(1)))
-        if os.path.exists(g):
-            return os.path.relpath(d, GHQ)
+        if os.path.exists(g):  # a repo of its own: tracked only under the repo root
+            return os.path.relpath(d, GHQ) if (d + '/').startswith(GHQ + '/') else None
+        if d == os.path.dirname(d):
+            return None
         d = os.path.dirname(d)
-    return None
 
 
 def linked():
@@ -358,8 +363,64 @@ def mentioned(prompt):
     return found
 
 
+def entry(w, r, home=False):
+    """A session's record of an item. marks: what a tool call on it names (its id, wiki folder, repo); home: the
+    item of the repo the session runs in, where any tool call counts (relative paths, a worktree elsewhere)."""
+    folder = os.path.join(w, r['path'])
+    marks = [r['id'], folder] + ([os.path.join(GHQ, r['repo'])] if r['repo'] != '-' else [])
+    return {'wiki': w, 'id': r['id'], 'handoff': os.path.join(folder, 'handoff.md'), 'marks': marks, 'home': home}
+
+
+def track(s, hits):
+    seen = {x['id'] for x in s['items']}
+    for w, r, _ in hits[:1]:
+        if r['id'] not in seen:
+            s['items'].append(entry(w, r, home=True))
+
+
+def tool_inputs(node, out):
+    """The inputs of every tool call in a transcript line's JSON, as text."""
+    if isinstance(node, dict):
+        if isinstance(node.get('type'), str) and node['type'] in TOOL_CALLS:
+            out.append(json.dumps({k: v for k, v in node.items() if k in ('input', 'arguments', 'action')}))
+        for v in node.values():
+            tool_inputs(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            tool_inputs(v, out)
+    return out
+
+
+def worked(transcript, since, its):
+    """The items of its that a tool call after byte offset since names (a mention in a prompt doesn't count), and
+    the transcript's size now."""
+    try:
+        with open(transcript, 'rb') as f:
+            f.seek(since)
+            tail = f.read()
+    except OSError:
+        return [], since
+    calls = []
+    for line in tail.splitlines():
+        try:
+            tool_inputs(json.loads(line), calls)
+        except ValueError:
+            pass
+    # shortcut: a session file from before marks existed falls back to the id and wiki folder
+    touched = [it for it in its if calls and (it.get('home') or any(m in c for c in calls
+               for m in it.get('marks') or [it['id'], os.path.dirname(it['handoff'])]))]
+    return touched, since + len(tail)
+
+
+def mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0
+
+
 def hook(event):
-    if os.environ.get(BACKSTOP):
+    if os.environ.get(BACKSTOP) or os.environ.get(OFF):
         return
     try:
         data = json.load(sys.stdin)
@@ -377,9 +438,7 @@ def hook(event):
             s['start'] = time.time()
         hits = find(os.path.join(GHQ, repo)) if repo else []
         if hits:
-            for w, r, _ in hits[:1]:
-                if r['id'] not in seen:
-                    s['items'].append({'wiki': w, 'id': r['id'], 'handoff': os.path.join(w, r['path'], 'handoff.md')})
+            track(s, hits)
             reply('SessionStart', context(hits, 'this session works in'))
         save_session(sid, s)
     elif event == 'prompt':
@@ -388,19 +447,31 @@ def hook(event):
             if r['id'] in seen or meta.get('status') == 'removed':
                 continue
             seen.add(r['id'])
-            s['items'].append({'wiki': w, 'id': r['id'], 'handoff': os.path.join(w, r['path'], 'handoff.md')})
+            s['items'].append(entry(w, r))
             out.append(context([(w, r, meta)], 'this prompt is about'))
         if out:
             save_session(sid, s)
             reply('UserPromptSubmit', '\n\n'.join(out))
+    elif event == 'stop':  # the session is idle: a handoff when it has worked CHECKPOINT since the last one
+        if data.get('stop_hook_active') or not s['items']:
+            return
+        now, last = time.time(), max(s['start'], s.get('checkpoint', 0))
+        # shortcut: any writer's handoff counts (a shared project handoff, say), per-session authorship if that misleads
+        due = [it for it in s['items'] if now - max(last, mtime(it['handoff'])) >= CHECKPOINT]
+        due, size = worked(data.get('transcript_path', ''), s.get('offset', 0), due)
+        if due:
+            s['checkpoint'], s['offset'] = now, size
+            save_session(sid, s)
+            ids = ', '.join(it['id'] for it in due)
+            rules = os.path.join(due[0]['wiki'], 'CLAUDE.md')
+            print(json.dumps({'decision': 'block', 'reason':
+                  f'Wiki checkpoint: this session has worked on {ids} for {CHECKPOINT // 60}+ minutes since its last '
+                  f'handoff. Do the `handoff` operation for each ({rules}): keep it short, change only the wiki, '
+                  "don't commit. Then stop, with one line saying the handoff is written."}))
     elif event == 'session-end':
-        for it in s['items']:
-            try:
-                done = os.path.getmtime(it['handoff']) >= s['start']
-            except OSError:
-                done = False
-            if not done:
-                backstop(it, data.get('transcript_path', ''))
+        transcript = data.get('transcript_path', '')
+        for it in worked(transcript, 0, [it for it in s['items'] if mtime(it['handoff']) < s['start']])[0]:
+            backstop(it, transcript)
         try:
             os.remove(session_file(sid))
         except OSError:
@@ -410,12 +481,7 @@ def hook(event):
 def backstop(it, transcript):
     """A headless Claude writes the handoff the session didn't: in the wiki, edits only, from the transcript."""
     claude = shutil.which('claude')
-    try:
-        with open(transcript, encoding='utf-8', errors='replace') as f:
-            worked = '"tool_use"' in f.read()
-    except OSError:
-        worked = False
-    if not claude or not worked:  # nothing was done (a question, say): the old handoff still holds
+    if not claude:
         return
     rules = os.path.join(it['wiki'], 'CLAUDE.md')
     prompt = (f'A Claude Code session worked on wiki item {it["id"]} but ended without a handoff. Its transcript is '
@@ -493,14 +559,21 @@ def claude(action):
 
 
 def agent(args):
-    """Read-only common interface. No prompt contents, automatic writes or model calls."""
+    """Read-only common interface: no prompt contents, wiki writes or model calls. As Codex's SessionStart hook it
+    also records the session's item, for the rest of its hooks (`wiki hook`)."""
     hook = args == ['codex']
     if hook:
-        args = ['start', json.load(sys.stdin)['cwd']]
+        if os.environ.get(OFF):
+            return 0
+        data = json.load(sys.stdin)
+        args = ['start', data['cwd']]
     if not ((len(args) == 2 and args[0] == 'start') or (len(args) == 3 and args[0] == 'check')):
         sys.exit('agent-wiki start PATH_OR_ID | check PATH_OR_ID STARTING_DIGEST')
     target = args[1]
-    if os.path.isabs(target) and not (os.path.realpath(target) + '/').startswith(GHQ + '/'):
+    repo = repo_of(target) if os.path.isabs(target) else None
+    if repo:  # a worktree out of the repo root, too: its main repo's item
+        target = os.path.join(GHQ, repo)
+    elif os.path.isabs(target) and not (os.path.realpath(target) + '/').startswith(GHQ + '/'):
         top = os.path.realpath(target)  # a repo outside ghq's tree, such as ~/dotfiles: its item is named as its folder
         while top != '/' and not os.path.exists(os.path.join(top, '.git')):
             top = os.path.dirname(top)
@@ -526,6 +599,11 @@ def agent(args):
             sys.exit('Missing or unchanged handoff')
         print('Handoff changed. Verify content and authorship:', path)
     else:
+        if hook:  # what Codex's prompt, stop and session-end hooks (wiki hook) read: the session's item and start
+            sid = data.get('session_id', '')
+            s = load_session(sid)
+            track(s, hits)
+            save_session(sid, s)
         text = context(hits, 'the repo is', background=False)
         text += f"\nStarting handoff digest for {row['id']}: {digest}"
         reply('SessionStart', text) if hook else print(text)

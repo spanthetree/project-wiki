@@ -8,6 +8,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - Skip linked Git worktrees when discovering wikis, projects and recent files.
 - Recognize home-relative paths under a custom `GHQ_ROOT` in agent prompts.
 - Update the logo subtitle and README alt text.
+- A **Stop** hook: a session that has worked 30 minutes since its item's last handoff writes one when it goes idle.
+  Re-run `install.sh` to add it to `~/.claude/settings.json`.
+- A worktree outside the repo root (in a scratch folder, say) counts as its main repo, for the hooks, `wiki of` and
+  `agent-wiki`.
+- `PROJECT_WIKI_OFF=1` keeps a session out of the wikis: every hook does nothing.
+- Codex: `agent-wiki codex` records the session's item, so `wiki hook prompt|stop|session-end` work there too; the
+  SessionEnd backstop recognizes Codex's tool calls.
+- The schema's log adds an `update` op.
+- The Stop checkpoint and the SessionEnd backstop count an item as worked on only when a tool call names it (its
+  id, wiki folder or repo path), or for the session's own repo any tool call. A mention in a prompt no longer
+  triggers a handoff.
 
 ## [1.2.1] - 2026-12-20
 
