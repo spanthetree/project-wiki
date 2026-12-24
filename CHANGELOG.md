@@ -4,7 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## Unreleased
 
-- A favicon for the artifacts pages: the logo's P.
+- A favicon for the artifacts pages: a globe in the logo's colors.
 - Set `root=` in `~/.config/project-wiki/artifacts` to browse files wherever your projects live. The default is `~/Software`.
 - Skip linked Git worktrees when discovering wikis, projects and recent files.
 - Recognize home-relative paths under a custom `GHQ_ROOT` in agent prompts.
