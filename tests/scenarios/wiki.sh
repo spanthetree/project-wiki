@@ -57,6 +57,38 @@ ok "  from a worktree outside the repo root: its main repo's" eval "wiki of /tmp
 mkdir -p /tmp/scratch/plain && git -C /tmp/scratch/plain init -q
 no "  a repo of its own outside the root: not tracked" wiki of /tmp/scratch/plain
 
+step "context and handoff"
+HO=$WK/projects/legacy/handoff.md
+wiki handoff legacy "First  title" <<<$'- **State:** built\n\n- **Next:** ship' >/dev/null
+ok "handoff: a dated entry on top, what was there kept" eval "sed -n 3p '$HO' | grep -qx \"## $(date +%F): First title\" && grep -q 'not started' '$HO'"
+ok "  logged, with a link" eval "grep -q 'handoff | legacy: First title' '$WK/log.md' && grep -q '(projects/legacy/handoff.md)' '$WK/log.md'"
+printf '# Handoff: legacy\n\n- **State (2026-01-02):** two\n  - more\n- **Files:** x\n- **2026-01-01:** one\n\n## Old\n\nz\n' > "$HO"
+wiki handoff legacy New <<<$'line\n\n- point' >/dev/null
+ok "  a file of dated bullets gets a bullet, its text indented" is "$(sed -n 3,9p "$HO")" "- **$(date +%F) (New):**
+  line
+
+  - point
+
+- **State (2026-01-02):** two
+  - more"
+printf '# Handoff: legacy\n\nUndated state.\n\n- **2026-01-01:** one\n' > "$HO"
+wiki handoff legacy Top <<<x >/dev/null
+ok "  undated text at the top: the new entry goes above it" is "$(grep -n '^## \|^Undated' "$HO" | tr '\n' ' ')" "3:## $(date +%F): Top 7:## Before 9:Undated state. "
+cp "$HO" /tmp/ho
+no "  empty text refused" eval "wiki handoff legacy Empty </dev/null 2>/dev/null"
+no "  an unknown item too" eval "echo x | wiki handoff nosuch T 2>/dev/null"
+ok "  and nothing changed" cmp "$HO" /tmp/ho
+{ printf '# Handoff: legacy\n\n## Newest\n\n- **2026-01-03:** inside\n\n'; head -c 5000 /dev/zero | tr '\0' x; printf '\n\n## Older\n\nhidden\n'; } > "$HO"
+printf '# Rules\nrule one\n' > "$WK/CLAUDE.md"
+out=$(wiki context "$S/git/Legacy")
+ok "context: page, newest entry whole, rules" eval 'grep -q "^id: legacy" <<<"$out" && grep -q "inside" <<<"$out" && grep -q "rule one" <<<"$out"'
+ok "  older entries counted, not shown" eval 'grep -q "(1 older entries" <<<"$out" && ! grep -q hidden <<<"$out"'
+mkdir -p "$WK/projects/legacy/items/legacy-t"
+printf -- '---\nid: legacy-t\ntype: task\ntitle: "t"\nparent: legacy\nstatus: open\n---\ntask text\n' > "$WK/projects/legacy/items/legacy-t/legacy-t.md"
+printf 'legacy-t\ttask\tt\t-\tprojects/legacy/items/legacy-t\n' >> "$WK/items.tsv"
+ok "  a task: its parent's page too" eval 'wiki context legacy-t | grep -q "^id: legacy$" && wiki context legacy-t | grep -q "task text"'
+no "  an unknown item" wiki context nosuch
+
 step "Claude Code hooks"
 ln -s "$S/git/Legacy" "$S/alias"
 out=$(printf '{"session_id":"custom-root","prompt":"check ~/Projects/alias"}' | wiki hook prompt)
@@ -67,7 +99,7 @@ printf '{"type":"assistant","message":{"content":[{"type":"tool_use","input":{"c
 printf '{"type":"user","message":{"content":"addon %s"}}\n{"type":"assistant","message":{"content":[{"type":"tool_use","input":{"file_path":"%s/git/Addon/x"}}]}}\n' "$S/git/Addon" "$S" > /tmp/tr-addon.jsonl
 printf '# Rules\n' > "$WK/CLAUDE.md"  # a wiki with operations: start <id>, handoff <id>
 out=$(printf '{"session_id":"t1","cwd":"%s","transcript_path":"/tmp/tr.jsonl"}' "$S/git/Legacy" | H session-start)
-ok "SessionStart in a tracked repo: start, then handoff" eval 'grep -q "start legacy" <<<"$out" && grep -q "handoff legacy" <<<"$out"'
+ok "SessionStart in a tracked repo: context, then handoff" eval 'grep -q "wiki context legacy" <<<"$out" && grep -q "wiki handoff legacy" <<<"$out"'
 out=$(printf '{"session_id":"t1","prompt":"also fix addon please"}' | H prompt)
 ok "a prompt naming another repo: its item too" grep -q 'tracked as addon' <<<"$out"
 ok "  once a session" is "$(printf '{"session_id":"t1","prompt":"addon again"}' | H prompt)" ""

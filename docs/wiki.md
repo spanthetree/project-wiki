@@ -51,6 +51,8 @@ Claude Code sessions started before step 3 don't have the hooks; new ones do.
 |---|---|
 | `wiki list` | the wikis: the routes file, then `$PROJECT_WIKIS` |
 | `wiki of <path or id>` | the item for a repo (or a folder in one, a worktree, a linked repo's real folder), and what a session should do |
+| `wiki context <path or id>` | what a session needs to start, in one call: the item's page, its parent's, the newest handoff entries (the rest are counted, not shown) and the wiki's `CLAUDE.md` |
+| `wiki handoff <id> <title>` | puts the text on stdin at the top of the item's `handoff.md`, dated, in the file's own style, and appends the log entry; older entries stay |
 | `wiki add <repo>` | a project stub in the wiki the repo's path routes it to (`<!-- wiki add: not read yet -->` until a session fills it in); a removed project comes back |
 | `wiki remove <repo>` | marks its project `status: removed`: pages kept, out of `items.tsv` |
 | `wiki sync` | adds every ghq repo a route takes that isn't in a wiki yet (ghq's layout is read directly when ghq isn't installed) |
@@ -65,8 +67,8 @@ While a wiki is configured, `install.sh` adds four hooks to `~/.claude/settings.
 `agent-wiki codex` as its SessionStart.
 
 - **SessionStart** in a tracked repo, and **UserPromptSubmit** naming one (a path, an item id, a repo name; once per
-  session per item): the session is told to do the wiki's `start`, keep the item's pages current, and write its
-  `handoff` when done. A repo's worktree counts as the repo, wherever it is (a scratch folder, say); any other folder
+  session per item): the session is told to run `wiki context`, keep the item's pages current, and run
+  `wiki handoff` when done. A repo's worktree counts as the repo, wherever it is (a scratch folder, say); any other folder
   outside the repo root is never tracked.
 - **Stop** (the session goes idle): when it has worked on an item and 30 minutes have passed since its last
   handoff (or its start), the hook asks the same session to write the handoff before it stops. That is a few

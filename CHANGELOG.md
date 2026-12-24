@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## Unreleased
 
+- `wiki context <id>` prints what a session needs to start, and `wiki handoff <id> <title>` writes a dated handoff entry
+  and its log line, in one call each. The hooks, the rule and the schema point to them: fewer calls and tokens per session.
 - A favicon for the artifacts pages: a globe in the logo's colors.
 - Set `root=` in `~/.config/project-wiki/artifacts` to browse files wherever your projects live. The default is `~/Software`.
 - Skip linked Git worktrees when discovering wikis, projects and recent files.

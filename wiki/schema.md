@@ -105,10 +105,10 @@ The pattern's three operations, then the ones for tracking work.
   `raw/<project-id>/<kind>/<date>-sync.md` with a source page, update frontmatter and add new items, run
   `python3 -I tools/gen.py`, and log what changed. Read-only on the tracker unless the owner asks for a write in that
   message.
-- **start <id>:** read the item, its `handoff.md`, its parent's page, its concepts and entities. Summarise where
-  things stand and the next step.
-- **handoff <id>:** rewrite `handoff.md`: state, what changed, next step, open questions, and the branch/PR. Append
-  a log entry.
+- **start <id>:** run `wiki context <id>` (the item, its parent's page, the newest handoff entries, the wiki's rules),
+  then read the concepts and entities the work needs. Summarise where things stand and the next step.
+- **handoff <id>:** `wiki handoff <id> "<title>"`, the text on stdin: state, what changed, next step, open questions,
+  and the branch/PR. It puts a dated entry at the top of `handoff.md` and appends the log entry.
 
 ## Rules
 
