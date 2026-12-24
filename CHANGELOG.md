@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 - `wiki context <id>` prints what a session needs to start, and `wiki handoff <id> <title>` writes a dated handoff entry
   and its log line, in one call each. The hooks, the rule and the schema point to them: fewer calls and tokens per session.
+- `wiki stale` lists what has gone stale: a checkout behind its remote, edits left uncommitted, repos ahead of their pages,
+  projects the overview lacks, pages over 20 KB. `lint` starts with it, and sessions get the parts that concern them.
+- The hooks fetch each wiki and fast-forward its checkout when no uncommitted edit is in the way.
+- Sessions started in a wiki or in the repo root get its path, items in progress and how to start one. Looser prompts get a
+  pointer (an id without its parent's part, or a page's new `aliases` field), and items are repeated after a compaction.
+- `wiki context` cuts long pages, so its output is never replaced by a preview.
 - A favicon for the artifacts pages: a globe in the logo's colors.
 - Set `root=` in `~/.config/project-wiki/artifacts` to browse files wherever your projects live. The default is `~/Software`.
 - Skip linked Git worktrees when discovering wikis, projects and recent files.

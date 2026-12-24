@@ -6,6 +6,8 @@
   wiki context <path|id>    all a session needs to start: the item's page, its parent's, the newest handoff entries, the
                             wiki's rules
   wiki handoff <id> <title> put the text on stdin at the top of the item's handoff.md, dated, and log it
+  wiki stale                what has gone stale in each wiki: a checkout behind its remote, edits left uncommitted,
+                            repos with newer commits than their page, pages too long to read in one go; exit 1 if any
   wiki add <repo>           add a repo (ghq path or folder) to the wiki its path routes it to, as a project stub;
                             a project marked removed comes back
   wiki remove <repo>        mark the repo's project removed (rmproject): kept, but out of items.tsv and workon
@@ -43,8 +45,11 @@ HOOKS = {'SessionStart': 'session-start', 'UserPromptSubmit': 'prompt', 'Stop': 
 STUB = '<!-- wiki add: not read yet -->'  # in a page `wiki add` made, until a session fills it in
 BACKSTOP = 'PROJECT_WIKI_BACKSTOP'  # set in the headless session session-end starts, so its own hooks do nothing
 OFF = 'PROJECT_WIKI_OFF'  # set by the user: a session kept out of the wikis, wherever it runs
+DAY = 24 * 60 * 60
 CHECKPOINT = 30 * 60  # stop: a session that has worked this long since its item's last handoff writes one
-RECENT = 4000  # context: characters of handoff entries shown; the newest is always shown whole
+RECENT = 4000  # context: characters of handoff entries shown; the newest always is, up to PAGE
+PAGE = 10000  # context: characters of a page shown. Claude Code cuts a command's output at about 30,000 to a 2 KB preview
+LONG = 20000  # stale: a page longer than this needs splitting, a handoff trimming
 TOOL_CALLS = {'tool_use', 'function_call', 'custom_tool_call', 'local_shell_call'}  # Claude Code's, Codex's
 TODAY = datetime.date.today().isoformat()
 
@@ -310,6 +315,98 @@ def entries(text):
     return text[:at[0]], [text[a:b].strip() for a, b in zip(at, at[1:] + [len(text)])]
 
 
+def clip(text, limit, path):
+    """text, cut at a line end to about limit characters, naming the sections left out."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    cut = text.rfind('\n', 0, limit) + 1 or limit
+    rest = re.findall(r'^##+ (.+)', text[cut:], re.M)
+    return (f'{text[:cut].rstrip()}\n(cut: {len(text) - cut} more characters from line {text[:cut].count(chr(10)) + 1} of {path}'
+            + (f'; sections: {"; ".join(rest)[:1000]}' if rest else '') + ')')
+
+
+def git(folder, *args, timeout=10):
+    """A git command's output, or None when it fails."""
+    try:
+        r = subprocess.run(['git', '-C', folder, *args], capture_output=True, text=True, timeout=timeout,
+                           env=dict(os.environ, GIT_TERMINAL_PROMPT='0'))
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def edited(folder):
+    """The files with uncommitted changes in a checkout, generated ones left out."""
+    out = git(folder, '-c', 'core.quotePath=false', 'status', '--porcelain', '--no-renames', '-uall') or ''
+    return [os.path.join(folder, x[3:]) for x in out.splitlines() if not x.endswith(('/board.md', 'items.tsv'))]
+
+
+def checkout(wiki):
+    """Bring a wiki's checkout up to what was last fetched, when that touches no uncommitted edit (git refuses
+    otherwise), and say what still makes it stale."""
+    out = []
+    if git(wiki, 'rev-parse', '@{u}') and git(wiki, 'merge', '--ff-only', '-q', '@{u}') is None:
+        n = (git(wiki, 'rev-list', '--count', 'HEAD..@{u}') or '0').strip()
+        out.append(f'{wiki} is {n} commits behind its remote and git can\'t fast-forward it (uncommitted or unpushed '
+                   'changes): newer pages are in `git show @{u}:<path>`')
+    for line in (git(wiki, 'worktree', 'list', '--porcelain') or f'worktree {wiki}').splitlines():
+        tree = line[9:]
+        if not line.startswith('worktree ') or not os.path.isdir(tree):
+            continue
+        files = edited(tree)
+        old = min((mtime(f) for f in files if os.path.exists(f)), default=time.time())
+        if files and time.time() - old > DAY:
+            out.append(f'{tree} has {len(files)} files with uncommitted edits, the oldest from '
+                       f'{datetime.date.fromtimestamp(old)}: ask the user whether to commit them')
+    return out
+
+
+def outrun(w, r, meta):
+    """How far a project's repo has moved on since its pages were last updated, or None."""
+    if r['repo'] == '-' or r['type'] != 'project' or is_wiki(r['repo']):
+        return None
+    dates = [meta.get('updated', '')]
+    path = os.path.join(w, r['path'], 'handoff.md')
+    if os.path.isfile(path):
+        with open(path, encoding='utf-8') as f:
+            dates += re.findall(r'\b20\d\d-\d\d-\d\d\b', f.read())
+    last = max((d for d in dates if d <= TODAY), default='')
+    if not last:
+        return None
+    n = (git(os.path.join(GHQ, r['repo']), 'rev-list', '--count', f'--since={last} 23:59:59', 'HEAD') or '0').strip()
+    return f'{r["id"]}: {n} commits in {r["repo"]} since its pages were updated ({last})' if n != '0' else None
+
+
+def stale():
+    """Print each wiki's stale spots. Returns 1 if there are any."""
+    found = 0
+    for w, _ in wikis():
+        git(w, 'fetch', '-q', timeout=20)
+        out = checkout(w)
+        overview = os.path.join(w, 'overview.md')
+        text = ''
+        if os.path.isfile(overview):
+            with open(overview, encoding='utf-8') as f:
+                text = f.read()
+        for r in items(w):
+            page = os.path.join(w, r['path'], r['id'] + '.md')
+            meta = frontmatter(page)[0] if os.path.isfile(page) else {}
+            out.append(outrun(w, r, meta))
+            if text and r['type'] == 'project' and f'/{r["id"]}.md' not in text:
+                out.append(f'{r["id"]}: not in overview.md')
+            for path in (page, os.path.join(w, r['path'], 'handoff.md')):
+                if os.path.isfile(path) and os.path.getsize(path) > LONG:
+                    out.append(f'{os.path.relpath(path, w)}: {os.path.getsize(path) // 1000} KB, over {LONG // 1000}: '
+                               + ('move old entries to an archive page' if path.endswith('handoff.md') else 'split it'))
+        out = [x for x in out if x]
+        found += len(out)
+        print(f'{w}: ' + (f'{len(out)} stale' if out else 'fresh'))
+        for x in out:
+            print(f'- {x}')
+    return 1 if found else 0
+
+
 def show(arg):
     """Print what the wiki's `start` operation reads, in one go."""
     hits = find(arg)
@@ -319,18 +416,21 @@ def show(arg):
     folder = os.path.join(w, r['path'])
     page, handoff = os.path.join(folder, r['id'] + '.md'), os.path.join(folder, 'handoff.md')
     parent = find(meta['parent'])[:1] if meta.get('parent') else []
-    files = [page] + [os.path.join(pw, x['path'], x['id'] + '.md') for pw, x, _ in parent]
-    for path in files:
+    for x in checkout(w) + [outrun(w, r, meta)]:
+        if x:
+            print(f'STALE: {x}\n')
+    files = [(page, PAGE)] + [(os.path.join(pw, x['path'], x['id'] + '.md'), RECENT) for pw, x, _ in parent]
+    for path, limit in files:
         if os.path.isfile(path):
             with open(path, encoding='utf-8') as f:
-                print(f'==> {path}\n{f.read().strip()}\n')
+                print(f'==> {path}\n{clip(f.read(), limit, path)}\n')
     if os.path.isfile(handoff):
         with open(handoff, encoding='utf-8') as f:
             head, old = entries(f.read())
         out, n = head.strip(), 0
         while n < len(old) and (n == 0 or len(out) + len(old[n]) <= RECENT):
             out, n = f'{out}\n\n{old[n]}', n + 1
-        print(f'==> {handoff}\n{out}\n')
+        print(f'==> {handoff}\n{clip(out, PAGE, handoff)}\n')
         if n < len(old):
             print(f'({len(old) - n} older entries not shown: read the file only if you need them)\n')
     rules = os.path.join(w, 'CLAUDE.md')
@@ -444,6 +544,44 @@ def mentioned(prompt):
     return found
 
 
+def hinted(prompt, skip):
+    """Items a prompt may be about, going by looser words: an id's own part (its parent's left off) or one of the
+    page's `aliases`, as a phrase."""
+    text = ' ' + ' '.join(re.findall(r'[a-z0-9]+', prompt.lower())) + ' '
+    out = []
+    for w, _ in wikis():
+        for meta, _ in pages(w):
+            iid, parent = meta['id'], meta.get('parent', '')
+            own = iid[len(parent) + 1:] if parent and iid.startswith(parent + '-') else iid
+            names = [own] + meta.get('aliases', '').strip('[]').split(',')
+            names = [' '.join(re.findall(r'[a-z0-9]+', n.lower())) for n in names]
+            if iid not in skip and meta.get('status') not in ('done', 'dropped', 'removed') and any(
+                    len(n) >= 4 and f' {n} ' in text for n in names):
+                out.append(f'{iid} ({meta.get("title", iid)})')
+    return out
+
+
+def about(cwd):
+    """What a session is told when it starts in a wiki, or in the repo root's own folders: no item is its own."""
+    top, repo = os.path.realpath(cwd), repo_of(cwd)
+    own = [w for w, _ in wikis() if repo and os.path.join(GHQ, repo) == w]
+    if not own and (repo or not (top + '/').startswith(GHQ + '/')):
+        return None
+    out = []
+    for w in own or [w for w, _ in wikis()]:
+        now = [f'{r["id"]} ({r["title"]})' for r in items(w)
+               if frontmatter(os.path.join(w, r['path'], r['id'] + '.md'))[0].get('status') == 'in-progress']
+        out += [f'Project wiki: {w} is the live copy; other sessions read and write it there'
+                + (', not in this worktree.' if (top + '/').startswith(w + '/.claude/') or own and not (top + '/').startswith(w + '/')
+                   else '.'),
+                'Before work on an item, run `wiki context <id>` (page, latest handoff and rules in one go), and '
+                '`wiki handoff <id> "<title>"` with the text on stdin when it is done. All items: '
+                f'{os.path.join(w, "index.md")}.']
+        out += [f'In progress: {"; ".join(now)}.'] if now else []
+        out += [f'STALE: {x}.' for x in checkout(w)]
+    return '\n'.join(out) or None
+
+
 def entry(w, r, home=False):
     """A session's record of an item. marks: what a tool call on it names (its id, wiki folder, repo); home: the
     item of the repo the session runs in, where any tool call counts (relative paths, a worktree elsewhere)."""
@@ -526,10 +664,22 @@ def hook(event):
             add(repo, quiet=True)  # a repo cloned some other way: in its wiki from its first session
         if new:  # after add: a new stub's handoff.md isn't this session's handoff
             s['start'] = time.time()
+        for w, _ in wikis():  # for the next session: this one doesn't wait for the network
+            subprocess.Popen(['git', '-C', w, 'fetch', '-q'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True, env=dict(os.environ, GIT_TERMINAL_PROMPT='0'))
         hits = find(os.path.join(GHQ, repo)) if repo else []
+        out = []
         if hits:
             track(s, hits)
-            reply('SessionStart', context(hits, 'this session works in'))
+            out.append(context(hits, 'this session works in'))
+        else:
+            out.append(about(data.get('cwd') or os.getcwd()))
+        if data.get('source') == 'compact':  # what prompts brought in went with the compacted messages
+            for it in s['items']:
+                if not it.get('home'):
+                    out += [context([h], 'this session also worked on') for h in find(it['id'])[:1]]
+        if any(out):
+            reply('SessionStart', '\n\n'.join(filter(None, out)))
         save_session(sid, s)
     elif event == 'prompt':
         out = []
@@ -539,6 +689,10 @@ def hook(event):
             seen.add(r['id'])
             s['items'].append(entry(w, r))
             out.append(context([(w, r, meta)], 'this prompt is about'))
+        hints = hinted(data.get('prompt', ''), seen | set(s.get('hints', [])))[:3]
+        if hints:  # a guess, so only a pointer; not one of the session's items
+            s['hints'] = s.get('hints', []) + [h.split(' ', 1)[0] for h in hints]
+            out.append(f'Project wiki: this prompt may be about {"; ".join(hints)}. If so, run `wiki context <id>` first.')
         if out:
             save_session(sid, s)
             reply('UserPromptSubmit', '\n\n'.join(out))
@@ -716,6 +870,8 @@ def main(argv):
         print(context(hits, 'the repo is'))
     elif cmd == 'context' and len(args) == 1:
         return show(args[0])
+    elif cmd == 'stale' and not args:
+        return stale()
     elif cmd == 'handoff' and len(args) == 2:
         write_handoff(args[0], args[1], sys.stdin.read())
     elif cmd == 'add' and len(args) == 1:

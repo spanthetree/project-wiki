@@ -53,6 +53,7 @@ Claude Code sessions started before step 3 don't have the hooks; new ones do.
 | `wiki of <path or id>` | the item for a repo (or a folder in one, a worktree, a linked repo's real folder), and what a session should do |
 | `wiki context <path or id>` | what a session needs to start, in one call: the item's page, its parent's, the newest handoff entries (the rest are counted, not shown) and the wiki's `CLAUDE.md` |
 | `wiki handoff <id> <title>` | puts the text on stdin at the top of the item's `handoff.md`, dated, in the file's own style, and appends the log entry; older entries stay |
+| `wiki stale` | what has gone stale in each wiki: a checkout behind its remote that can't fast-forward, edits uncommitted for over a day (its worktrees' too), repos with commits newer than their pages, projects missing from `overview.md`, pages over 20 KB. Exit 1 if any |
 | `wiki add <repo>` | a project stub in the wiki the repo's path routes it to (`<!-- wiki add: not read yet -->` until a session fills it in); a removed project comes back |
 | `wiki remove <repo>` | marks its project `status: removed`: pages kept, out of `items.tsv` |
 | `wiki sync` | adds every ghq repo a route takes that isn't in a wiki yet (ghq's layout is read directly when ghq isn't installed) |
@@ -70,6 +71,11 @@ While a wiki is configured, `install.sh` adds four hooks to `~/.claude/settings.
   session per item): the session is told to run `wiki context`, keep the item's pages current, and run
   `wiki handoff` when done. A repo's worktree counts as the repo, wherever it is (a scratch folder, say); any other folder
   outside the repo root is never tracked.
+  - In a wiki, or in the repo root outside any repo, the session gets the wiki's path, its items in progress and how to
+    start one.
+  - A prompt with looser words (an id without its parent's part, such as `proxmox` for `kubeconfig-proxmox`, or one of
+    the page's `aliases`) gets a one-line pointer, once per item.
+  - After a compaction, the items the session was told about are repeated.
 - **Stop** (the session goes idle): when it has worked on an item and 30 minutes have passed since its last
   handoff (or its start), the hook asks the same session to write the handoff before it stops. That is a few
   thousand tokens in a session that already has the context; it fires at most once per 30 minutes of work, and
@@ -82,7 +88,10 @@ While a wiki is configured, `install.sh` adds four hooks to `~/.claude/settings.
   from the transcript, in the wiki only, with edit permissions and no commit. Log:
   `~/.local/state/project-wiki/wiki-backstop.log`. It runs with what the transcript says, so treat its handoff as a draft.
 
-Nothing commits or pushes a wiki for you.
+Nothing commits or pushes a wiki for you. SessionStart does fetch each wiki in the background, and it, `wiki context` and
+`wiki stale` fast-forward the checkout to what was fetched. Git refuses that when it would touch an uncommitted edit; the
+session is then told the checkout is stale. `wiki context` keeps its output under Claude Code's limit (about 30,000
+characters, past which a session sees only a 2 KB preview): a long page is cut, with the sections left out named.
 
 To keep a session out of the wikis, wherever it runs, start it with `PROJECT_WIKI_OFF=1` (`PROJECT_WIKI_OFF=1
 claude`): every hook does nothing, and the rule tells the session to leave the wikis alone.

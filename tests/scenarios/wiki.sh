@@ -88,6 +88,32 @@ printf -- '---\nid: legacy-t\ntype: task\ntitle: "t"\nparent: legacy\nstatus: op
 printf 'legacy-t\ttask\tt\t-\tprojects/legacy/items/legacy-t\n' >> "$WK/items.tsv"
 ok "  a task: its parent's page too" eval 'wiki context legacy-t | grep -q "^id: legacy$" && wiki context legacy-t | grep -q "task text"'
 no "  an unknown item" wiki context nosuch
+cp "$WK/projects/legacy/legacy.md" /tmp/page
+{ printf '\n'; for i in $(seq 900); do echo "line $i of a long page"; done; printf '\n## Far down\n\nburied\n'; } >> "$WK/projects/legacy/legacy.md"
+out=$(wiki context legacy)
+ok "  a long page is cut, naming the sections left out" eval 'grep -q "^(cut: .*sections: Far down)" <<<"$out" && ! grep -q "^buried" <<<"$out"'
+ok "  and the whole stays under Claude Code's output limit" test "${#out}" -lt 28000
+
+step "stale, and a checkout that keeps up"
+G() { git -c user.name=t -c user.email=t@t "$@"; }
+printf '# Overview\n[a](projects/addon/addon.md)\n' > "$WK/overview.md"
+out=$(wiki stale) && exit 1
+ok "stale: a page too long, a project the overview lacks" eval 'grep -q "legacy.md: .* KB, over" <<<"$out" && grep -q "^- legacy: not in overview" <<<"$out" && ! grep -q "addon: not in overview" <<<"$out"'
+cp /tmp/page "$WK/projects/legacy/legacy.md"
+printf '# Handoff: legacy\n\n## 2026-01-01: old\n\nx\n' > "$HO"
+sed -i 's/^updated:.*/updated: 2026-01-01/' "$WK/projects/legacy/legacy.md"
+ok "  a repo with commits newer than its pages" eval 'wiki stale | grep -q "legacy: 1 commits in git/Legacy since its pages were updated (2026-01-01)"'
+ok "  context says so too" eval 'wiki context legacy | grep -q "^STALE: legacy: 1 commits"'
+G -C "$WK" add -A && G -C "$WK" commit -qm one && git init -q --bare /tmp/wk.git
+git -C "$WK" remote add origin /tmp/wk.git && git -C "$WK" push -qu origin HEAD
+git clone -q /tmp/wk.git /tmp/wk2 && echo new > /tmp/wk2/new.md && G -C /tmp/wk2 add -A && G -C /tmp/wk2 commit -qm two && git -C /tmp/wk2 push -q
+echo mine >> "$WK/log.md"
+wiki stale >/dev/null || true
+ok "  behind the remote: fast-forwarded, an uncommitted edit elsewhere kept" eval 'test -f "$WK/new.md" && tail -1 "$WK/log.md" | grep -qx mine'
+echo theirs >> /tmp/wk2/log.md && G -C /tmp/wk2 commit -qam three && git -C /tmp/wk2 push -q
+ok "  the same file changed on both sides: left alone, and reported" eval 'wiki stale | grep -q "1 commits behind its remote" && tail -1 "$WK/log.md" | grep -qx mine'
+touch -d '2 days ago' "$WK/log.md"
+ok "  edits left uncommitted for over a day" eval 'wiki stale | grep -q "1 files with uncommitted edits"'
 
 step "Claude Code hooks"
 ln -s "$S/git/Legacy" "$S/alias"
@@ -103,6 +129,16 @@ ok "SessionStart in a tracked repo: context, then handoff" eval 'grep -q "wiki c
 out=$(printf '{"session_id":"t1","prompt":"also fix addon please"}' | H prompt)
 ok "a prompt naming another repo: its item too" grep -q 'tracked as addon' <<<"$out"
 ok "  once a session" is "$(printf '{"session_id":"t1","prompt":"addon again"}' | H prompt)" ""
+ok "  after a compaction: its item again, and the other repo's" eval "printf '{\"session_id\":\"t1\",\"source\":\"compact\",\"cwd\":\"$S/git/Legacy\"}' | H session-start | grep -q 'tracked as legacy.*tracked as addon'"
+out=$(printf '{"session_id":"w1","cwd":"%s"}' "$WK" | H session-start)
+ok "SessionStart in the wiki itself: how to start an item" grep -q 'wiki context <id>.*index.md' <<<"$out"
+ok "  in the repo root too" eval "printf '{\"session_id\":\"w2\",\"cwd\":\"$S\"}' | H session-start | grep -q 'is the live copy'"
+ok "  outside it: nothing" is "$(printf '{"session_id":"w3","cwd":"/tmp"}' | H session-start)" ""
+sed -i 's/^status: .*/&\naliases: [spare parts, bin]/' "$WK/projects/addon/addon.md"
+hint() { printf '{"session_id":"%s","prompt":"%s"}' "$1" "$2" | H prompt; }
+ok "a prompt with a page's alias: a pointer to it" eval 'hint h1 "look at the Spare-Parts list" | grep -q "may be about addon"'
+ok "  once a session, and never counted as worked on" eval '[[ -z $(hint h1 "spare parts") ]] && ! grep -q "\"id\": \"addon\"" ~/.local/state/project-wiki/wiki-sessions/h1.json'
+ok "  a short alias, or part of a word: nothing" is "$(hint h2 "the bin has spare partsy things")" ""
 touch "$WK/projects/legacy/handoff.md"
 cp ~/.local/state/project-wiki/wiki-sessions/t1.json ~/.local/state/project-wiki/wiki-sessions/t1b.json
 printf '{"session_id":"t1","transcript_path":"/tmp/tr.jsonl"}' | H session-end; sleep 1

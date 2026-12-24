@@ -63,6 +63,7 @@ depends_on: []           # ids
 blocks: []               # ids
 concepts: []             # concept page names
 entities: []             # entity page names
+aliases: []              # optional: other words the owner uses for it; a prompt with one points the session here
 updated: YYYY-MM-DD
 ---
 ```
@@ -88,8 +89,9 @@ The pattern's three operations, then the ones for tracking work.
   The answer can be a page, a comparison table, a mermaid or animated SVG diagram, or an artifact snapshot. If it's
   worth keeping, file it back as a concept, decision or overview change, add it to the index, and log it, so
   explorations compound. An artifact snapshot is always filed, like any other artifact (see Rules: artifacts).
-- **lint:** a health check, run periodically or on request. Run `python3 -I tools/gen.py` first (it lists pages
-  missing from the index). Then look for:
+- **lint:** a health check, run periodically or on request. Run `wiki stale` first (a checkout behind its remote, edits
+  left uncommitted, repos ahead of their page, projects the overview lacks, pages over 20 KB) and
+  `python3 -I tools/gen.py` (it lists pages missing from the index). Fix what they list, then look for:
   - contradictions between pages, and claims a newer source (a newer release, say) has superseded;
   - orphans (no inbound links) and broken links;
   - artifacts filed in `raw/` whose source page lacks the claude.ai link to the original, and claude.ai artifact
@@ -108,7 +110,9 @@ The pattern's three operations, then the ones for tracking work.
 - **start <id>:** run `wiki context <id>` (the item, its parent's page, the newest handoff entries, the wiki's rules),
   then read the concepts and entities the work needs. Summarise where things stand and the next step.
 - **handoff <id>:** `wiki handoff <id> "<title>"`, the text on stdin: state, what changed, next step, open questions,
-  and the branch/PR. It puts a dated entry at the top of `handoff.md` and appends the log entry.
+  and the branch/PR. It puts a dated entry at the top of `handoff.md` and appends the log entry. The newest entry says
+  where things stand on its own. Past 20 KB, move old entries as they are to `handoff-archive.md` beside it and link it
+  from the page, the handoff and the index.
 
 ## Rules
 
@@ -117,6 +121,10 @@ The pattern's three operations, then the ones for tracking work.
   `items.tsv` is the contract with `workon` (in spanthetree/dotfiles) and the artifacts front page (header `id	type	title	repo	path`, tab-separated, `-` for
   empty fields, no tabs or newlines in fields, sorted by path, `removed` items left out); don't change its format
   without changing those too. When wikis share the same `gen.py`, change them together.
+- The checkout in `~/.config/project-wiki/wikis` is the live copy: read and write pages there, also from a session in one of the
+  wiki's worktrees. An edit left in a worktree reaches no other session.
+- A page over 20 KB is split: current state on the page, the rest on pages it links.
+- A new project gets its line in `overview.md` in the same change.
 - Every page is in `index.md`, and every source in `raw/` has a page in `sources/`.
 - Relative markdown links only, no `[[wikilinks]]`. Diagrams are ```` ```mermaid ```` blocks by default. When the
   motion is the point (a flow, a sequence), draw a self-contained animated `.svg` beside the page instead (CSS or SMIL
