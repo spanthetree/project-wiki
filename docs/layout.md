@@ -11,7 +11,7 @@ OpenCode, through agents-dotfiles) find rules.
 | `wiki/claude-rule.md` | `~/.claude/rules/project-wiki.md`, `~/.agents/rules/wiki.md` | tells agents how wikis work here |
 | `artifacts/artifacts` | `~/.local/bin/artifacts` | the server; `artifacts url <file>` |
 | `artifacts/artifacts.service` | `~/.config/systemd/user/artifacts.service` | runs it (enabled by the installer) |
-| `artifacts/ui/` | (read in place) | the front page (plain JS, no build) and its font, Departure Mono (OFL) |
+| `artifacts/ui/` | (read in place) | the front page (plain JS, no build), its favicon and its font, Departure Mono (OFL) |
 | `artifacts/claude-rule.md` | `~/.claude/rules/project-wiki-artifacts.md`, `~/.agents/rules/artifacts.md` | tells agents to print a file's address |
 | `artifacts/firewall.ps1` | (run elevated on WSL) | the Hyper-V firewall rule for port 8765, private networks only |
 | `tests/` | | `lint.sh`, and `run.sh` with its scenarios in fresh Ubuntu containers |

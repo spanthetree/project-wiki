@@ -97,7 +97,8 @@ SHOWN_EXACT = {'text/html', 'text/css', 'text/javascript', 'text/plain', 'text/c
                'application/json', 'application/javascript', 'application/wasm', 'application/xml'}
 # the front page's look (SynthWave '84, Departure Mono headings), for rendered Markdown and folder lists
 PAGE = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<meta name="theme-color" content="#111018"><title>{title}</title><style>'
+        '<meta name="theme-color" content="#111018"><link rel="icon" type="image/svg+xml" href="/.artifacts/favicon.svg">'
+        '<title>{title}</title><style>'
         '@font-face{{font-family:"Departure";src:url(/.artifacts/fonts/departure-mono.woff2) format("woff2");'
         'font-display:block}}:root{{color-scheme:dark;--px:"Departure",ui-monospace,monospace;'
         '--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}}'
@@ -202,6 +203,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.json(graph(os.path.realpath(top)))
         if rel.startswith('/.artifacts/fonts/') and rel.endswith('.woff2') and '/' not in rel[18:]:
             return self.asset(os.path.join(UI, 'fonts', rel[18:]), 'font/woff2', cors=True)
+        if rel in ('/.artifacts/favicon.svg', '/favicon.ico'):  # .ico: what browsers ask for when a page names no icon
+            return self.asset(os.path.join(UI, 'favicon.svg'), 'image/svg+xml')
         if rel == '/' and url.query != 'ls':
             return self.asset(os.path.join(UI, 'index.html'), 'text/html; charset=utf-8', cache=False)
         self.sandbox = True  # files from the configured root, and pages made from them: never the origin's own

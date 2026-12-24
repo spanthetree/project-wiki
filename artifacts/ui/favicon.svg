@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- the P of docs/logo.svg in its colors; edges on even units, so it stays sharp at 16px -->
+  <linearGradient id="neon" gradientUnits="userSpaceOnUse" x1="8" y1="6" x2="24" y2="26">
+    <stop offset="0" stop-color="#ff7edb"/>
+    <stop offset="1" stop-color="#36f9f6"/>
+  </linearGradient>
+  <rect width="32" height="32" rx="6" fill="#111018"/>
+  <path fill="url(#neon)" fill-rule="evenodd" d="M8 6h14v4h2v4h-2v4H12v8H8zM12 10v4h8v-4z"/>
+</svg>

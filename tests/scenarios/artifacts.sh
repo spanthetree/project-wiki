@@ -102,6 +102,10 @@ ok "projects: ghq repos, linked ones too" eval 'page /.artifacts/api/recent | gr
 ok "one project's files" eval 'page "/.artifacts/api/recent?project=p" | grep -q "\"url\":\"/p/notes.md\""'
 ok "no project out of the default root" test "$(get '/.artifacts/api/recent?project=../..')" = '404 text/html;charset=utf-8'
 ok "font served" test "$(get /.artifacts/fonts/departure-mono.woff2)" = '200 font/woff2'
+ok "favicon served" test "$(get /.artifacts/favicon.svg)" = '200 image/svg+xml'
+ok "  at the address browsers try by default too" test "$(get /favicon.ico)" = '200 image/svg+xml'
+ok "  named by the front page" eval 'page / | grep -q "rel=\"icon\""'
+ok "  and by rendered pages" eval 'page /p/notes.md | grep -q "rel=\"icon\""'
 ok "nothing else under /.artifacts" test "$(get /.artifacts/fonts/../index.html)" = '404 text/html;charset=utf-8'
 ok "?raw: HTML source" test "$(get '/p/r.html?raw')" = '200 text/plain; charset=utf-8'
 ok "url: this machine by default" test "$(artifacts url "$default_root/p/notes.md")" = http://127.0.0.1:8765/p/notes.md
