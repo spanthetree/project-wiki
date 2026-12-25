@@ -82,6 +82,7 @@ ok "  and nothing changed" cmp "$HO" /tmp/ho
 printf '# Rules\nrule one\n' > "$WK/CLAUDE.md"
 out=$(wiki context "$S/git/Legacy")
 ok "context: page, newest entry whole, rules" eval 'grep -q "^id: legacy" <<<"$out" && grep -q "inside" <<<"$out" && grep -q "rule one" <<<"$out"'
+ok "  points to wiki search" grep -q '^Find anything else: wiki search' <<<"$out"
 ok "  older entries counted, not shown" eval 'grep -q "(1 older entries" <<<"$out" && ! grep -q hidden <<<"$out"'
 mkdir -p "$WK/projects/legacy/items/legacy-t"
 printf -- '---\nid: legacy-t\ntype: task\ntitle: "t"\nparent: legacy\nstatus: open\n---\ntask text\n' > "$WK/projects/legacy/items/legacy-t/legacy-t.md"
