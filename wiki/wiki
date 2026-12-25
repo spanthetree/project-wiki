@@ -5,7 +5,8 @@
   wiki of <path|id>         the wiki item for a repo (or a folder in one), or an item id
   wiki context <path|id>    all a session needs to start: the item's page, its parent's, the newest handoff entries, the
                             wiki's rules
-  wiki handoff <id> <title> put the text on stdin at the top of the item's handoff.md, dated, and log it
+  wiki handoff <id> <title> put the text on stdin at the top of the item's handoff.md, dated, and log it;
+                            with `git config wiki.push true` in the wiki, commit and push all its edits too
   wiki stale                what has gone stale in each wiki: a checkout behind its remote, edits left uncommitted,
                             repos with newer commits than their page, pages too long to read in one go; exit 1 if any
   wiki add <repo>           add a repo (ghq path or folder) to the wiki its path routes it to, as a project stub;
@@ -362,6 +363,29 @@ def checkout(wiki):
     return out
 
 
+def publish(wiki, message):
+    """Commit all of a wiki's edits and push them, if its owner allowed it (`git config wiki.push true` in the wiki).
+    Returns what happened, or None when it isn't allowed. A conflict with the remote is never put in the checkout."""
+    if (git(wiki, 'config', '--bool', 'wiki.push') or '').strip() != 'true':
+        return None
+    if not git(wiki, 'symbolic-ref', '-q', 'HEAD') or not git(wiki, 'rev-parse', '@{u}'):
+        return 'not committed: the checkout has no branch with a remote'
+    if git(wiki, 'ls-files', '-u') != '':
+        return 'not committed: the checkout has an unfinished merge'
+    if git(wiki, 'status', '--porcelain') and (git(wiki, 'add', '-A') is None or
+                                               git(wiki, 'commit', '-q', '-m', message, timeout=60) is None):
+        return 'not committed: git add or commit failed'
+    if git(wiki, 'fetch', '-q', timeout=30) is None:
+        return 'committed, not pushed: git fetch failed. The next handoff pushes it'
+    if (git(wiki, 'rev-list', '--count', 'HEAD..@{u}') or '0').strip() != '0' and (
+            git(wiki, 'merge-tree', '--write-tree', 'HEAD', '@{u}') is None or
+            git(wiki, 'merge', '-q', '--no-edit', '@{u}') is None):
+        return 'committed, not pushed: it conflicts with the remote. Merge it in a worktree of the wiki, then push'
+    if git(wiki, 'push', '-q', timeout=60) is None:
+        return 'committed, not pushed: git push failed. The next handoff pushes it'
+    return 'committed and pushed'
+
+
 def outrun(w, r, meta):
     """How far a project's repo has moved on since its pages were last updated, or None."""
     if r['repo'] == '-' or r['type'] != 'project' or is_wiki(r['repo']):
@@ -473,9 +497,12 @@ def write_handoff(iid, title, body):
             f.write(text)
         os.replace(path + '.tmp', path)
         log(w, f'{r["id"]}: {title}', f'See [the handoff]({os.path.relpath(path, w)}).', 'handoff')
+        print(f'wiki: handoff written: {path}')
+        done = publish(w, f'{r["id"]}: {title}')
     finally:
         os.close(lock)
-    print(f'wiki: handoff written: {path}')
+    if done:
+        print(f'wiki: {done}')
 
 
 def context(hits, why, background=True):

@@ -162,4 +162,5 @@ The pattern's three operations, then the ones for tracking work.
 - Each wiki keeps to its own kind of content (work or personal, as its `CLAUDE.md` says); never copy one wiki's
   content into another, or into a public repo such as dotfiles.
 - No secrets in the wiki or in `raw/`: name where a secret lives, never its value.
-- Commit or push only when the owner says so.
+- Commit or push only when the owner says so. In a wiki where the owner set `git config wiki.push true`, `wiki handoff` commits
+  and pushes every edit in the live copy, so run it last, after the other pages, and never commit there by hand.

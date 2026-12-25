@@ -115,6 +115,22 @@ ok "  the same file changed on both sides: left alone, and reported" eval 'wiki 
 touch -d '2 days ago' "$WK/log.md"
 ok "  edits left uncommitted for over a day" eval 'wiki stale | grep -q "1 files with uncommitted edits"'
 
+step "handoff commits and pushes, only where allowed"
+git -C "$WK" config user.name t && git -C "$WK" config user.email t@t
+was=$(git -C "$WK" rev-parse HEAD)
+wiki handoff legacy Off <<<x >/dev/null
+ok "off by default: nothing committed" test "$(git -C "$WK" rev-parse HEAD)" = "$was"
+git -C "$WK" config wiki.push true
+out=$(wiki handoff legacy Clash <<<x)
+ok "  a conflict with the remote: committed, not pushed, no markers in the checkout" eval 'grep -q "not pushed: it conflicts" <<<"$out" && test -z "$(git -C "$WK" status --porcelain)" && ! grep -q "<<<<" "$WK/log.md"'
+echo 'log.md merge=union' > "$WK/.gitattributes" && echo page > "$WK/other.md"
+out=$(wiki handoff legacy Both <<<x)
+ok "  both sides' log lines merged, every edit pushed" eval 'grep -q "committed and pushed" <<<"$out" && git -C /tmp/wk.git show HEAD:log.md | grep -qx theirs && git -C /tmp/wk.git show HEAD:log.md | grep -qx mine && git -C /tmp/wk.git cat-file -e HEAD:other.md'
+git -C "$WK" remote set-url origin /tmp/gone.git
+out=$(wiki handoff legacy Offline <<<x)
+ok "  remote unreachable: committed, and said so" eval 'grep -q "not pushed: git fetch failed" <<<"$out" && test -z "$(git -C "$WK" status --porcelain)"'
+git -C "$WK" remote set-url origin /tmp/wk.git && git -C "$WK" config --unset wiki.push
+
 step "Claude Code hooks"
 ln -s "$S/git/Legacy" "$S/alias"
 out=$(printf '{"session_id":"custom-root","prompt":"check ~/Projects/alias"}' | wiki hook prompt)

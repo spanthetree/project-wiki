@@ -21,4 +21,4 @@ In any wiki:
   a public repo such as dotfiles.
 - Code lives in its repos, on a branch named after the item's folder, never in the wiki. Record the branch and PRs
   on the item.
-- Don't commit or push a wiki unless the user asks.
+- Don't commit or push a wiki unless the user asks. `wiki handoff` does it by itself where the user has allowed it.

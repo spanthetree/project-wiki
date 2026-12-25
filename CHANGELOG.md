@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 - `wiki context <id>` prints what a session needs to start, and `wiki handoff <id> <title>` writes a dated handoff entry
   and its log line, in one call each. The hooks, the rule and the schema point to them: fewer calls and tokens per session.
+- `git config wiki.push true` in a wiki lets `wiki handoff` commit and push it. Off by default.
 - `wiki stale` lists what has gone stale: a checkout behind its remote, edits left uncommitted, repos ahead of their pages,
   projects the overview lacks, pages over 20 KB. `lint` starts with it, and sessions get the parts that concern them.
 - The hooks fetch each wiki and fast-forward its checkout when no uncommitted edit is in the way.

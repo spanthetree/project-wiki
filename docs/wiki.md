@@ -88,7 +88,9 @@ While a wiki is configured, `install.sh` adds four hooks to `~/.claude/settings.
   from the transcript, in the wiki only, with edit permissions and no commit. Log:
   `~/.local/state/project-wiki/wiki-backstop.log`. It runs with what the transcript says, so treat its handoff as a draft.
 
-Nothing commits or pushes a wiki for you. SessionStart does fetch each wiki in the background, and it, `wiki context` and
+By default nothing commits or pushes a wiki for you. To let `wiki handoff` do it, run `git config wiki.push true` in the wiki, once per
+machine: each handoff then commits every edit in the checkout, other sessions' included, merges the remote and pushes. When the
+merge would conflict it leaves the checkout alone and says so. SessionStart does fetch each wiki in the background, and it, `wiki context` and
 `wiki stale` fast-forward the checkout to what was fetched. Git refuses that when it would touch an uncommitted edit; the
 session is then told the checkout is stale. `wiki context` keeps its output under Claude Code's limit (about 30,000
 characters, past which a session sees only a 2 KB preview): a long page is cut, with the sections left out named.
