@@ -94,6 +94,41 @@ out=$(wiki context legacy)
 ok "  a long page is cut, naming the sections left out" eval 'grep -q "^(cut: .*sections: Far down)" <<<"$out" && ! grep -q "^buried" <<<"$out"'
 ok "  and the whole stays under Claude Code's output limit" test "${#out}" -lt 28000
 
+step "search"
+SW=/tmp/search/wiki; SP=$SW/projects/shop
+mkdir -p "$SP/items/till" "$SW/raw/shop" "$SW/concepts"
+printf 'id\ttype\ttitle\trepo\tpath\nshop\tproject\tShop\t-\tprojects/shop\ntill\ttask\tTill\t-\tprojects/shop/items/till\n' > "$SW/items.tsv"
+printf -- '---\nid: shop\ntitle: "Shop"\naliases: [bodega]\n---\n# Shop\n\nIntro.\n\n## Paint\n\nMentions a Walrus here.\n\n```sh\n# not a heading\n```\n\n## Other\n\nunrelated\n' > "$SP/shop.md"
+printf '# Zoo\n\n## Walrus care\n\n### Food\n\nfish\n' > "$SW/concepts/zoo.md"
+printf -- '---\nid: till\ntitle: "Till"\n---\n# Till\n\nwalrus drawer\n' > "$SP/items/till/till.md"
+printf '# Handoff: shop\n\n## 2026-01-02: new\n\ncurrentfact\n\n## 2026-01-01: old\n\noldfact\n' > "$SP/handoff.md"
+printf '# Archive\n\narchivedfact\n' > "$SP/handoff-archive.md"
+printf '# Log\n\nloggedfact\n' > "$SW/log.md"
+printf '# Raw\n\nrawfact\n' > "$SW/raw/shop/a.md"
+Q() { PROJECT_WIKIS=/tmp/search/wiki wiki search "$@" 2>/dev/null; }
+out=$(Q walrus)
+ok "search: a heading match first, with what's under it" eval 'head -1 <<<"$out" | grep -q "zoo.md:3  Zoo > Walrus care$" && grep -qx fish <<<"$out"'
+ok "  a body match, ignoring case: path:line, trail, only its section" eval 'grep -q "shop.md:10  Shop > Paint$" <<<"$out" && grep -q "a Walrus here" <<<"$out" && ! grep -q unrelated <<<"$out"'
+ok "  a # line in a code block is no heading" grep -qx '# not a heading' <<<"$out"
+ok "  several wikis: each result says which" eval '! grep "^==>" <<<"$out" | grep -vqF "==> [/tmp/search/wiki] "'
+no "  one wiki: no label" eval 'wiki search legacy | grep -qF "==> ["'
+ok "  an alias" eval 'Q bodega | head -1 | grep -q "shop.md:6  Shop$"'
+ok "  every word, wherever it is on the way to the section" eval 'Q shop walrus | grep -q "Shop > Paint$" && ! Q walrus nosuchword'
+ok "--item: only its pages" eval 'Q walrus --item till | grep -q "till.md:" && ! Q walrus --item till | grep -q "shop.md:\|zoo.md:"'
+no "  an unknown item" Q walrus --item nosuch
+ok "the newest handoff entry is searched" eval 'Q currentfact | grep -q "handoff.md:3 "'
+for w in oldfact archivedfact loggedfact rawfact; do
+  no "  $w: not by default" Q "$w"
+  ok "  with --all" eval "Q $w --all | grep -qx $w"
+done
+ok "  --item --all: its raw sources, not the log" eval 'Q rawfact --item shop --all >/dev/null && ! Q loggedfact --item shop --all'
+{ printf '# Big\n\n'; for i in $(seq 500); do echo "filler $i"; done; echo 'needle here'; for i in $(seq 40); do printf '\n## Part %s\n\nhaystack %s\n' "$i" "$(head -c 900 /dev/zero | tr '\0' x)"; done; } > "$SW/concepts/big.md"
+out=$(Q needle)
+ok "a long section is cut around the match" eval 'grep -qx "needle here" <<<"$out" && grep -q "big.md:503 " <<<"$out" && grep -q "^(cut: the section is lines 2-" <<<"$out" && (( ${#out} < 2000 ))'
+out=$(Q haystack)
+ok "the output is capped, and says how much is left out" eval '(( ${#out} < 11000 )) && grep -q "^([0-9]* more matches not shown: add a word, or --item" <<<"$out"'
+ok "no match: exit 1, nothing on stdout" eval '! Q nosuchword && [[ -z $(Q nosuchword) ]]'
+
 step "stale, and a checkout that keeps up"
 G() { git -c user.name=t -c user.email=t@t "$@"; }
 printf '# Overview\n[a](projects/addon/addon.md)\n' > "$WK/overview.md"

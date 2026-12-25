@@ -7,7 +7,8 @@ Where the two disagree, the wiki's `CLAUDE.md` wins.
 
 A wiki follows Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)
 pattern: the owner curates sources and asks questions, Claude writes and maintains every wiki page, and the wiki
-compounds instead of being re-derived on each question. Read the wiki's `index.md` first, then the pages it points to.
+compounds instead of being re-derived on each question. To find a fact, run `wiki search <words>` before reading whole files;
+to get to know the wiki, read its `index.md`, then the pages it points to.
 
 The schema co-evolves with the wikis: when a convention changes or a new one proves itself, update it in the same
 change and log it in the wiki where it came up. A convention for every wiki goes here (in project-wiki); one for a single
@@ -85,7 +86,8 @@ The pattern's three operations, then the ones for tracking work.
      overview. Where it contradicts an existing claim, say so on both pages and tell the owner; don't silently
      overwrite.
   5. Add new pages to `index.md` (run `python3 -I tools/gen.py` for projects and items), and append a log entry.
-- **query <question>:** read `index.md` first, then the pages it points to; answer with links to the pages used.
+- **query <question>:** run `wiki search <words>` first: it prints only the matching sections, so read a whole page only when
+  they aren't enough. For a broad question, start from `index.md` and the pages it points to. Answer with links to the pages used.
   The answer can be a page, a comparison table, a mermaid or animated SVG diagram, or an artifact snapshot. If it's
   worth keeping, file it back as a concept, decision or overview change, add it to the index, and log it, so
   explorations compound. An artifact snapshot is always filed, like any other artifact (see Rules: artifacts).
