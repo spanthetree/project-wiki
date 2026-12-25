@@ -9,6 +9,9 @@ done or the user wraps up. Several repos in one session: each gets its own hando
 counts as its main repo. A session started with `PROJECT_WIKI_OFF=1` in its environment stays out of the wikis:
 no `wiki of`, no start, no handoff, unless the user asks in that session.
 
+To find something in the wikis, run `wiki search <words>` before reading or grepping whole files: it prints only the
+matching sections of current pages (`--item <id>` for one item, `--all` for raw sources, the log and old handoffs too).
+
 Every wiki's schema is two files: the shared one, `~/.config/project-wiki/schema.md` (operations, page kinds,
 frontmatter, rules), then the wiki's own `CLAUDE.md`, which wins where they differ. Read both before changing a
 wiki's pages, except through `wiki handoff`. A convention for every wiki goes in the shared file (project-wiki's `wiki/schema.md`); one for a

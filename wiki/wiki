@@ -5,6 +5,9 @@
   wiki of <path|id>         the wiki item for a repo (or a folder in one), or an item id
   wiki context <path|id>    all a session needs to start: the item's page, its parent's, the newest handoff entries, the
                             wiki's rules
+  wiki search <query>       only the sections with every word of the query, best first, from every wiki's current pages;
+                            --item <id>: that item's folder; --all: raw/, the log, catalogs and old handoffs too;
+                            exit 1 without a match
   wiki handoff <id> <title> put the text on stdin at the top of the item's handoff.md, dated, and log it;
                             with `git config wiki.push true` in the wiki, commit and push all its edits too
   wiki stale                what has gone stale in each wiki: a checkout behind its remote, edits left uncommitted,
@@ -50,6 +53,7 @@ DAY = 24 * 60 * 60
 CHECKPOINT = 30 * 60  # stop: a session that has worked this long since its item's last handoff writes one
 RECENT = 4000  # context: characters of handoff entries shown; the newest always is, up to PAGE
 PAGE = 10000  # context: characters of a page shown. Claude Code cuts a command's output at about 30,000 to a 2 KB preview
+PART = 1500  # search: characters of a section shown; all of them together, up to PAGE
 LONG = 20000  # stale: a page longer than this needs splitting, a handoff trimming
 TOOL_CALLS = {'tool_use', 'function_call', 'custom_tool_call', 'local_shell_call'}  # Claude Code's, Codex's
 TODAY = datetime.date.today().isoformat()
@@ -465,6 +469,113 @@ def show(arg):
     if others:
         print(f'Other open items in this repo: {", ".join(others)}')
     print(f'Handoff: wiki handoff {r["id"]} "<title>" with the text on stdin; it dates and logs the entry.')
+    return 0
+
+
+def sections(lines, first):
+    """A page's sections, one per heading (not in a code fence), and one for text above the first:
+    [(level, heading, line number, lines under it up to the next heading)]. first: the number of lines[0]."""
+    out, fence = [(0, '', first, [])], None
+    for n, line in enumerate(lines, first):
+        mark = re.match(r' {0,3}(```+|~~~+)', line)
+        if mark and not fence:
+            fence = mark.group(1)
+        elif mark and mark.group(1).startswith(fence) and not line.strip(' `~'):
+            fence = None
+        m = None if fence else re.match(r'(#{1,6}) +(.+)', line)
+        if m:
+            out.append((len(m.group(1)), m.group(2).rstrip('# '), n, []))
+        else:
+            out[-1][3].append(line)
+    return out if any(x.strip() for x in out[0][3]) else out[1:]
+
+
+def excerpt(lines, first, words):
+    """(line number, text) of a section's lines, cut to about PART characters around the line with the most words."""
+    text = '\n'.join(lines)
+    if len(text) <= PART:
+        return first, text.strip('\n')
+    best = max(range(len(lines)), key=lambda i: sum(w in lines[i].lower() for w in words))
+    at = sum(len(x) + 1 for x in lines[:best])
+    hit = at + min((p for p in (lines[best].lower().find(w) for w in words) if p >= 0), default=0)
+    start = 0 if hit < PART // 2 else at if hit - at < PART // 2 else hit - PART // 4
+    end = start + PART
+    if end < len(text):
+        end = max(text.rfind('\n', start, end), hit + PART // 4)
+    return (first + text.count('\n', 0, start),
+            f'{text[start:end].strip(chr(10))}\n(cut: the section is lines {first}-{first + len(lines) - 1})')
+
+
+def search_files(wiki, row, everything):
+    """The Markdown files a search reads: a wiki's, or one item's folder (and with everything, its raw/ folder)."""
+    tops = [wiki] if not row else [os.path.join(wiki, row['path'])]
+    if row and everything:
+        tops.append(os.path.join(wiki, 'raw', row['id']))
+    for top in tops:
+        for d, dirs, files in os.walk(top):
+            dirs[:] = sorted(x for x in dirs if not x.startswith('.') and (everything or d != wiki or x != 'raw'))
+            for n in sorted(files):
+                old = n.startswith('handoff-archive') or n == 'board.md' or (d == wiki and n in ('log.md', 'index.md'))
+                if n.endswith('.md') and (everything or not old):
+                    yield os.path.join(d, n)
+
+
+def search(query, item=None, everything=False):
+    """Print the sections that have every word of query, best first. Returns 1 when there are none."""
+    words = query.lower().split()
+    where = [(w, None) for w, _ in wikis()]
+    if item:
+        where = [(w, r) for w, r, _ in find(item)[:1]]
+        if not where:
+            sys.exit(f'wiki: no item {item}')
+    found = []
+    for wiki, row in where:
+        for path in search_files(wiki, row, everything):
+            try:
+                meta, front, text = frontmatter(path)
+            except (OSError, UnicodeDecodeError) as e:
+                print(f'wiki: skipped {path}: {e}', file=sys.stderr)
+                continue
+            if not everything and os.path.basename(path) == 'handoff.md':  # its older entries are out of date
+                head, old = entries(text)
+                if len(old) > 1:
+                    text = text[:text.index(old[1], len(head) + len(old[0]))]
+            parts = sections(text.splitlines(), len(front) + 3 if front else 1)
+            title = meta.get('title') or next((h for level, h, _, _ in parts if level == 1), os.path.basename(path)[:-3])
+            page = f'{title} {meta.get("id", "")} {meta.get("aliases", "")}'.lower()
+            trail = []
+            for i, (level, heading, line, body) in enumerate(parts):
+                trail = [t for t in trail if t[0] < level] + ([(level, heading)] if heading else [])
+                names = heading.lower() + (' ' + page if i == 0 else '')  # the page's own names count for its first section
+                own = names + '\n' + '\n'.join(body).lower()
+                around = ' '.join([page, own] + [h.lower() for _, h in trail])
+                if not any(w in own for w in words) or not all(w in around for w in words):
+                    continue
+                if not any(x.strip() for x in body):  # only a heading: what's under it
+                    for deeper, h, _, more in parts[i + 1:]:
+                        if deeper <= level:
+                            break
+                        body = body + ['#' * deeper + ' ' + h] + more
+                names_hit = sum(w in names for w in words)
+                found.append(((-names_hit, ' '.join(words) not in own), wiki, path, line, bool(heading), body,
+                              ' > '.join([h for _, h in trail] or [title])))
+    if not found:
+        print('wiki: no match. Try fewer words' + ('' if everything else ', or --all for raw/, the log and old handoffs'),
+              file=sys.stderr)
+        return 1
+    found.sort(key=lambda x: x[0])
+    used = shown = 0
+    for _, wiki, path, line, headed, body, trail in found:
+        at, text = excerpt(body, line + headed, words)
+        name = os.path.relpath(wiki, GHQ) if wiki.startswith(GHQ + '/') else wiki
+        label = f'[{name}] ' if len(wikis()) > 1 else ''
+        out = f'==> {label}{path}:{line if at == line + headed else at}  {trail}\n{text}\n'
+        if shown and used + len(out) > PAGE:
+            break
+        print(out)
+        used, shown = used + len(out), shown + 1
+    if shown < len(found):
+        print(f'({len(found) - shown} more matches not shown: add a word' + ('' if item else ', or --item <id>') + ' to narrow the search)')
     return 0
 
 
@@ -897,6 +1008,16 @@ def main(argv):
         print(context(hits, 'the repo is'))
     elif cmd == 'context' and len(args) == 1:
         return show(args[0])
+    elif cmd == 'search':
+        item = None
+        if '--item' in args[:-1]:
+            i = args.index('--item')
+            item = args[i + 1]
+            del args[i:i + 2]
+        query = ' '.join(a for a in args if a != '--all')
+        if not query.strip() or '--item' in args:
+            sys.exit('wiki search <query> [--item <id>] [--all]')
+        return search(query, item, '--all' in args)
     elif cmd == 'stale' and not args:
         return stale()
     elif cmd == 'handoff' and len(args) == 2:
