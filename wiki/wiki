@@ -468,6 +468,7 @@ def show(arg):
     others = [f'{x["id"]} ({m.get("status", "?")})' for _, x, m in hits[1:] if m.get('status') not in ('done', 'dropped', 'removed')]
     if others:
         print(f'Other open items in this repo: {", ".join(others)}')
+    print('Find anything else: wiki search <words> (--item <id>, --all) prints only the matching sections.')
     print(f'Handoff: wiki handoff {r["id"]} "<title>" with the text on stdin; it dates and logs the entry.')
     return 0
 
