@@ -634,7 +634,8 @@ def context(hits, why, background=True):
              'questions, branch or PR. It dates and logs the entry. '
              + ('If the session ends without one, a background session writes it from the transcript.'
                 if background else 'Write the handoff explicitly.'),
-             'Don\'t commit or push the wiki unless the user asks.']
+             'Don\'t commit or push the wiki yourself unless the user asks: `wiki handoff` does it where the owner '
+             'allowed it.']
     others = [f'{x["id"]} ({x["title"]}, {m.get("status", "?")})' for _, x, m in hits[1:]
               if m.get('status') not in ('done', 'dropped', 'removed')]
     if others:
@@ -852,7 +853,8 @@ def hook(event):
             print(json.dumps({'decision': 'block', 'reason':
                   f'Wiki checkpoint: this session has worked on {ids} for {CHECKPOINT // 60}+ minutes since its last '
                   'handoff. Run `wiki handoff <id> "<title>"` for each, the text on stdin: keep it short, change only the wiki, '
-                  "don't commit. Then stop, with one line saying the handoff is written."}))
+                  "and don't commit it yourself: `wiki handoff` does where the owner allowed it. "
+                  'Then stop, with one line saying the handoff is written.'}))
     elif event == 'session-end':
         upgrade(s, data.get('cwd'))
         transcript = data.get('transcript_path', '')

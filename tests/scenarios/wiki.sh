@@ -178,6 +178,7 @@ printf '{"type":"user","message":{"content":"addon %s"}}\n{"type":"assistant","m
 printf '# Rules\n' > "$WK/CLAUDE.md"  # a wiki with operations: start <id>, handoff <id>
 out=$(printf '{"session_id":"t1","cwd":"%s","transcript_path":"/tmp/tr.jsonl"}' "$S/git/Legacy" | H session-start)
 ok "SessionStart in a tracked repo: context, then handoff" eval 'grep -q "wiki context legacy" <<<"$out" && grep -q "wiki handoff legacy" <<<"$out"'
+ok "  leaves committing to wiki handoff" grep -q 'push the wiki yourself.*wiki handoff. does it where the owner allowed' <<<"$out"
 out=$(printf '{"session_id":"t1","prompt":"also fix addon please"}' | H prompt)
 ok "a prompt naming another repo: its item too" grep -q 'tracked as addon' <<<"$out"
 ok "  once a session" is "$(printf '{"session_id":"t1","prompt":"addon again"}' | H prompt)" ""
@@ -205,7 +206,7 @@ ok "Stop: nothing before 30 minutes of work" is "$(stop)" ""
 SF=~/.local/state/project-wiki/wiki-sessions/t2.json
 /usr/bin/python3 -c "import json,time; d=json.load(open('$SF')); d['start']=time.time()-3600; json.dump(d,open('$SF','w'))"
 touch -d '2 hours ago' "$WK/projects/legacy/handoff.md"
-ok "  after 30, with tool calls: the same session writes the handoff" eval 'stop | grep -q "\"decision\": \"block\".*handoff"'
+ok "  after 30, with tool calls: the same session writes the handoff" eval 'stop | grep -q "\"decision\": \"block\".*commit it yourself: .wiki handoff. does"'
 ok "  then not again until 30 more" is "$(stop)" ""
 /usr/bin/python3 -c "import json; d=json.load(open('$SF')); d['checkpoint']=0; json.dump(d,open('$SF','w'))"
 ok "  never while a stop hook is running" is "$(stop ',"stop_hook_active":true')" ""

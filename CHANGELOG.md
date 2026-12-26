@@ -9,7 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `wiki search <query>` prints only the matching sections of the wikis' current pages, best first and capped, instead of
   whole files. `--item <id>` searches one item, `--all` the raw sources, the log and old handoffs too. `wiki context`
   ends with a pointer to it.
-- `git config wiki.push true` in a wiki lets `wiki handoff` commit and push it. Off by default.
+- `git config wiki.push true` in a wiki lets `wiki handoff` commit and push it. Off by default. The hooks
+  leave committing to it, where they used to forbid any commit.
 - `wiki stale` lists what has gone stale: a checkout behind its remote, edits left uncommitted, repos ahead of their pages,
   projects the overview lacks, pages over 20 KB. `lint` starts with it, and sessions get the parts that concern them.
 - The hooks fetch each wiki and fast-forward its checkout when no uncommitted edit is in the way.
