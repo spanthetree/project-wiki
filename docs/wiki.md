@@ -90,7 +90,9 @@ While a wiki is configured, `install.sh` adds four hooks to `~/.claude/settings.
   `~/.local/state/project-wiki/wiki-backstop.log`. It runs with what the transcript says, so treat its handoff as a draft.
 
 By default nothing commits or pushes a wiki for you. To let `wiki handoff` do it, run `git config wiki.push true` in the wiki, once per
-machine: each handoff then commits every edit in the checkout, other sessions' included, merges the remote and pushes. When the
+machine: each handoff then commits every edit in the checkout, other sessions' included, merges the remote and pushes. Edits in the wiki's
+`agents/` folder are the exception: it can configure every agent on your machines ([agents-dotfiles](https://github.com/spanthetree/agents-dotfiles)'
+private layer), so the handoff leaves them for you to review and commit, and says so. When the
 merge would conflict it leaves the checkout alone and says so. SessionStart does fetch each wiki in the background, and it, `wiki context` and
 `wiki stale` fast-forward the checkout to what was fetched. Git refuses that when it would touch an uncommitted edit; the
 session is then told the checkout is stale. `wiki context` keeps its output under Claude Code's limit (about 30,000

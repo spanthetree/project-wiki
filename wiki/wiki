@@ -9,7 +9,8 @@
                             --item <id>: that item's folder; --all: raw/, the log, catalogs and old handoffs too;
                             exit 1 without a match
   wiki handoff <id> <title> put the text on stdin at the top of the item's handoff.md, dated, and log it;
-                            with `git config wiki.push true` in the wiki, commit and push all its edits too
+                            with `git config wiki.push true` in the wiki, commit and push all its edits too,
+                            except those in agents/: these you commit yourself
   wiki stale                what has gone stale in each wiki: a checkout behind its remote, edits left uncommitted,
                             repos with newer commits than their page, pages too long to read in one go; exit 1 if any
   wiki add <repo>           add a repo (ghq path or folder) to the wiki its path routes it to, as a project stub;
@@ -367,8 +368,12 @@ def checkout(wiki):
     return out
 
 
+# agents/ in a wiki configures every agent on the machine (agents-dotfiles' private layer): no handoff commits it.
+PAGES = ('--', ':(top)', ':(top,exclude)agents')
+
+
 def publish(wiki, message):
-    """Commit all of a wiki's edits and push them, if its owner allowed it (`git config wiki.push true` in the wiki).
+    """Commit all of a wiki's edits but agents/ and push them, if its owner allowed it (`git config wiki.push true`).
     Returns what happened, or None when it isn't allowed. A conflict with the remote is never put in the checkout."""
     if (git(wiki, 'config', '--bool', 'wiki.push') or '').strip() != 'true':
         return None
@@ -376,15 +381,16 @@ def publish(wiki, message):
         return 'not committed: the checkout has no branch with a remote'
     if git(wiki, 'ls-files', '-u') != '':
         return 'not committed: the checkout has an unfinished merge'
-    if git(wiki, 'status', '--porcelain') and (git(wiki, 'add', '-A') is None or
-                                               git(wiki, 'commit', '-q', '-m', message, timeout=60) is None):
+    if git(wiki, 'status', '--porcelain', *PAGES) and (
+            git(wiki, 'add', '-A', *PAGES) is None or
+            git(wiki, 'commit', '-q', '-m', message, *PAGES, timeout=60) is None):
         return 'not committed: git add or commit failed'
     if git(wiki, 'fetch', '-q', timeout=30) is None:
         return 'committed, not pushed: git fetch failed. The next handoff pushes it'
     if (git(wiki, 'rev-list', '--count', 'HEAD..@{u}') or '0').strip() != '0' and (
             git(wiki, 'merge-tree', '--write-tree', 'HEAD', '@{u}') is None or
             git(wiki, 'merge', '-q', '--no-edit', '@{u}') is None):
-        return 'committed, not pushed: it conflicts with the remote. Merge it in a worktree of the wiki, then push'
+        return 'committed, not pushed: it conflicts with the remote, or with edits in agents/. Merge it in a worktree of the wiki, then push'
     if git(wiki, 'push', '-q', timeout=60) is None:
         return 'committed, not pushed: git push failed. The next handoff pushes it'
     return 'committed and pushed'
@@ -615,6 +621,8 @@ def write_handoff(iid, title, body):
         os.close(lock)
     if done:
         print(f'wiki: {done}')
+        if git(w, 'status', '--porcelain', '--', ':(top)agents'):
+            print(f'wiki: {w}/agents has edits, left uncommitted: ask the user to review and commit them')
 
 
 def context(hits, why, background=True):

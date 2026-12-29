@@ -162,6 +162,17 @@ ok "  a conflict with the remote: committed, not pushed, no markers in the check
 echo 'log.md merge=union' > "$WK/.gitattributes" && echo page > "$WK/other.md"
 out=$(wiki handoff legacy Both <<<x)
 ok "  both sides' log lines merged, every edit pushed" eval 'grep -q "committed and pushed" <<<"$out" && git -C /tmp/wk.git show HEAD:log.md | grep -qx theirs && git -C /tmp/wk.git show HEAD:log.md | grep -qx mine && git -C /tmp/wk.git cat-file -e HEAD:other.md'
+mkdir "$WK/agents" && echo rule > "$WK/agents/tracked.md" && G -C "$WK" add agents && G -C "$WK" commit -qm agents
+echo edited >> "$WK/agents/tracked.md" && echo new > "$WK/agents/untracked.md"
+echo staged > "$WK/agents/staged.md" && git -C "$WK" add agents/staged.md
+mkdir -p "$WK/concepts/agents" && echo page > "$WK/concepts/agents/page.md"
+git -C "$WK" status --porcelain agents > /tmp/agents-before
+out=$(wiki handoff legacy Agents <<<x)
+ok "  agents/ at the root left out, edited, staged or new, and said so" eval 'grep -q "committed and pushed" <<<"$out" && grep -q "agents has edits, left uncommitted" <<<"$out" && git -C "$WK" status --porcelain | cmp -s - /tmp/agents-before && test "$(git -C /tmp/wk.git show HEAD:agents/tracked.md)" = rule'
+ok "  a folder of that name elsewhere is a page like any other" git -C /tmp/wk.git cat-file -e HEAD:concepts/agents/page.md
+G -C "$WK" add agents && G -C "$WK" commit -qm "agents, reviewed"
+out=$(wiki handoff legacy Reviewed <<<x)
+ok "  committed by hand: the next handoff pushes it, with nothing to say" eval '! grep -q "left uncommitted" <<<"$out" && git -C /tmp/wk.git cat-file -e HEAD:agents/untracked.md'
 git -C "$WK" remote set-url origin /tmp/gone.git
 out=$(wiki handoff legacy Offline <<<x)
 ok "  remote unreachable: committed, and said so" eval 'grep -q "not pushed: git fetch failed" <<<"$out" && test -z "$(git -C "$WK" status --porcelain)"'
