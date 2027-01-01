@@ -92,8 +92,14 @@ While a wiki is configured, `install.sh` adds four hooks to `~/.claude/settings.
 By default nothing commits or pushes a wiki for you. To let `wiki handoff` do it, run `git config wiki.push true` in the wiki, once per
 machine: each handoff then commits every edit in the checkout, other sessions' included, merges the remote and pushes. Edits in the wiki's
 `agents/` folder are the exception: it can configure every agent on your machines ([agents-dotfiles](https://github.com/spanthetree/agents-dotfiles)'
-private layer), so the handoff leaves them for you to review and commit, and says so. When the
-merge would conflict it leaves the checkout alone and says so. SessionStart does fetch each wiki in the background, and it, `wiki context` and
+private layer), so the handoff leaves them for you to review and commit, and says so. Concurrent handoffs can share a page. On a conflict, the publisher combines
+only independent entries added at the top and log entries appended at the end. Other conflicts leave the local commit
+intact for manual review. A push race gets one retry.
+
+Above 20 KB, the writer keeps recent entries together and moves older entries into a linked `handoff-archive.md`.
+Use `wiki search --all` to include them.
+
+SessionStart does fetch each wiki in the background, and it, `wiki context` and
 `wiki stale` fast-forward the checkout to what was fetched. Git refuses that when it would touch an uncommitted edit; the
 session is then told the checkout is stale. `wiki context` keeps its output under Claude Code's limit (about 30,000
 characters, past which a session sees only a 2 KB preview): a long page is cut, with the sections left out named.

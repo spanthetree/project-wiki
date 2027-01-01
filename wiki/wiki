@@ -38,6 +38,8 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
+from pathlib import Path
 
 HOME = os.path.expanduser('~')
 GHQ = os.path.realpath(os.environ.get('GHQ_ROOT') or os.path.join(HOME, 'Software'))
@@ -310,14 +312,21 @@ def find(arg):
     return out
 
 
-def entries(text):
-    """(heading, entries newest first) of a handoff.md: one per `## `, and per dated bullet (`- **2026-01-31...`) when
+def entry_offsets(text):
+    """Start offsets of entries in handoff.md: one per `## `, and per dated bullet (`- **2026-01-31...`) when
     the file starts with those."""
     at = [m.start() for m in re.finditer(r'^## |^- \*\*[^*\n]*\d{4}-\d\d-\d\d', text, re.M)]
     if not at:
-        return text, []
+        return []
     if text.startswith('## ', at[0]):  # a dated bullet under a heading is part of its entry
         at = [a for a in at if text.startswith('## ', a)]
+    return at
+
+
+def entries(text):
+    at = entry_offsets(text)
+    if not at:
+        return text, []
     return text[:at[0]], [text[a:b].strip() for a, b in zip(at, at[1:] + [len(text)])]
 
 
@@ -352,8 +361,8 @@ def checkout(wiki):
     """Bring a wiki's checkout up to what was last fetched, when that touches no uncommitted edit (git refuses
     otherwise), and say what still makes it stale."""
     out = []
-    if git(wiki, 'rev-parse', '@{u}') and git(wiki, 'merge', '--ff-only', '-q', '@{u}') is None:
-        n = (git(wiki, 'rev-list', '--count', 'HEAD..@{u}') or '0').strip()
+    n = (git(wiki, 'rev-list', '--count', 'HEAD..@{u}') or '0').strip()
+    if n != '0' and git(wiki, 'merge', '--ff-only', '-q', '@{u}') is None:
         out.append(f'{wiki} is {n} commits behind its remote and git can\'t fast-forward it (uncommitted or unpushed '
                    'changes): newer pages are in `git show @{u}:<path>`')
     for line in (git(wiki, 'worktree', 'list', '--porcelain') or f'worktree {wiki}').splitlines():
@@ -372,6 +381,63 @@ def checkout(wiki):
 PAGES = ('--', ':(top)', ':(top,exclude)agents')
 
 
+def merge_additions(tree, path):
+    """Accept only complete prepends to the same handoff, or appends to the log."""
+    if path != 'log.md' and not path.endswith('/handoff.md'):
+        return False
+    base, local, remote = (git(tree, 'show', f':{stage}:{path}') for stage in (1, 2, 3))
+    if not base or not local or not remote:
+        return False
+    if path == 'log.md':
+        if not all(x.startswith(base + '\n## [') for x in (local, remote)):
+            return False
+        merged = remote + local[len(base):]
+    else:
+        heading, sep, rest = base.partition('\n\n')
+        if not sep or not heading.startswith('# '):
+            return False
+        header = heading + sep
+        blocks = []
+        for text in (local, remote):
+            if not text.startswith(header) or not text.endswith(rest):
+                return False
+            added = text[len(header):len(text)-len(rest)]
+            if not re.match(r'(?:## |- \*\*)\d{4}-\d\d-\d\d', added) or not added.endswith('\n\n'):
+                return False
+            blocks.append(added)
+        merged = header + ''.join(blocks) + rest
+    target = Path(tree, path)
+    if target.is_symlink() or not target.is_file():
+        return False
+    target.write_text(merged, encoding='utf-8')
+    return git(tree, 'add', '--', path) is not None
+
+
+def merge_remote(wiki):
+    remote = git(wiki, 'rev-parse', '@{u}')
+    if not remote:
+        return False
+    tip = remote.strip()
+    if git(wiki, 'merge-tree', '--write-tree', 'HEAD', tip) is not None:
+        return git(wiki, 'merge', '-q', '--no-edit', tip) is not None
+    # Keep conflict markers and the merge index away from the user's pages and staged agents/ files.
+    with tempfile.TemporaryDirectory(prefix='wiki-merge-') as temp:
+        tree = os.path.join(temp, 'merge')
+        if git(wiki, 'worktree', 'add', '-q', '--detach', tree, 'HEAD') is None:
+            return False
+        try:
+            git(tree, 'merge', '--no-commit', tip)
+            conflicts = git(tree, 'diff', '--name-only', '--diff-filter=U', '-z')
+            if not conflicts or not all(merge_additions(tree, p) for p in conflicts.rstrip('\0').split('\0')):
+                return False
+            if git(tree, 'commit', '-q', '--no-edit', timeout=60) is None:
+                return False
+            merged = git(tree, 'rev-parse', 'HEAD')
+            return bool(merged) and git(wiki, 'merge', '--ff-only', '-q', merged.strip()) is not None
+        finally:
+            git(wiki, 'worktree', 'remove', '--force', tree)
+
+
 def publish(wiki, message):
     """Commit all of a wiki's edits but agents/ and push them, if its owner allowed it (`git config wiki.push true`).
     Returns what happened, or None when it isn't allowed. A conflict with the remote is never put in the checkout."""
@@ -385,15 +451,14 @@ def publish(wiki, message):
             git(wiki, 'add', '-A', *PAGES) is None or
             git(wiki, 'commit', '-q', '-m', message, *PAGES, timeout=60) is None):
         return 'not committed: git add or commit failed'
-    if git(wiki, 'fetch', '-q', timeout=30) is None:
-        return 'committed, not pushed: git fetch failed. The next handoff pushes it'
-    if (git(wiki, 'rev-list', '--count', 'HEAD..@{u}') or '0').strip() != '0' and (
-            git(wiki, 'merge-tree', '--write-tree', 'HEAD', '@{u}') is None or
-            git(wiki, 'merge', '-q', '--no-edit', '@{u}') is None):
-        return 'committed, not pushed: it conflicts with the remote, or with edits in agents/. Merge it in a worktree of the wiki, then push'
-    if git(wiki, 'push', '-q', timeout=60) is None:
-        return 'committed, not pushed: git push failed. The next handoff pushes it'
-    return 'committed and pushed'
+    for _ in range(2):  # another machine may push between our fetch and push
+        if git(wiki, 'fetch', '-q', timeout=30) is None:
+            return 'committed, not pushed: git fetch failed. The next handoff pushes it'
+        if (git(wiki, 'rev-list', '--count', 'HEAD..@{u}') or '0').strip() != '0' and not merge_remote(wiki):
+            return 'committed, not pushed: it conflicts with the remote, or with edits in agents/. Merge it in a worktree of the wiki, then push'
+        if git(wiki, 'push', '-q', timeout=60) is not None:
+            return 'committed and pushed'
+    return 'committed, not pushed: git push failed. The next handoff pushes it'
 
 
 def outrun(w, r, meta):
@@ -586,6 +651,39 @@ def search(query, item=None, everything=False):
     return 0
 
 
+def replace_text(path, text):
+    with tempfile.NamedTemporaryFile(mode='w', dir=os.path.dirname(path), encoding='utf-8', delete=False) as f:
+        f.write(text)
+    if os.path.isfile(path):
+        shutil.copymode(path, f.name)
+    os.replace(f.name, path)
+
+
+def archive_handoff(path, text, newest):
+    """Keep whole recent entries. Write the archive first so interruption cannot lose history."""
+    if len(text.encode()) <= LONG:
+        return text
+    at = entry_offsets(text)
+    # The newest body can itself contain Markdown headings.
+    at = at[:1] + [i for i in at[1:] if i >= newest]
+    if len(at) < 2:
+        return text
+    cut = next((i for i in at[1:] if len(text[:i].encode()) >= LONG // 2), at[-1])
+    while cut > at[1] and len(text[:cut].encode()) > LONG:
+        cut = at[at.index(cut) - 1]
+    archive = Path(path).with_name('handoff-archive.md')
+    if archive.is_symlink():
+        sys.exit('wiki: refusing to replace an archive symlink')
+    previous = archive.read_text(encoding='utf-8') if archive.exists() else '# [Handoff](handoff.md) archive\n'
+    moved = text[cut:]
+    if not previous.endswith('\n\n' + moved):
+        replace_text(archive, previous.rstrip('\n') + '\n\n' + moved)
+    current = text[:cut].rstrip('\n') + '\n'
+    if '(handoff-archive.md)' not in text[:at[0]]:
+        current = current.replace('\n', ' · [Archive](handoff-archive.md)\n', 1)
+    return current
+
+
 def write_handoff(iid, title, body):
     """A new entry at the top of an item's handoff.md, in the file's own style, and one in the log. Older ones stay."""
     title, body = ' '.join(title.split()), body.strip()
@@ -600,6 +698,8 @@ def write_handoff(iid, title, body):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
         text = f'# Handoff: {r["id"]}\n'
+        if os.path.islink(path):
+            sys.exit('wiki: refusing to replace a handoff symlink')
         if os.path.isfile(path):
             with open(path, encoding='utf-8') as f:
                 text = f.read()
@@ -611,9 +711,7 @@ def write_handoff(iid, title, body):
             new = f'## {TODAY}: {title}\n\n{body}'
         rest = f'## Before\n\n{text[top:]}' if head.strip() else text[top:]  # undated text: older, so below
         text = f'{text[:top].rstrip()}\n\n{new}\n\n{rest}'.strip() + '\n'
-        with open(path + '.tmp', 'w', encoding='utf-8', newline='\n') as f:
-            f.write(text)
-        os.replace(path + '.tmp', path)
+        replace_text(path, archive_handoff(path, text, text.index(new) + len(new)))
         log(w, f'{r["id"]}: {title}', f'See [the handoff]({os.path.relpath(path, w)}).', 'handoff')
         print(f'wiki: handoff written: {path}')
         done = publish(w, f'{r["id"]}: {title}')

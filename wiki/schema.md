@@ -113,8 +113,8 @@ The pattern's three operations, then the ones for tracking work.
   then read the concepts and entities the work needs. Summarise where things stand and the next step.
 - **handoff <id>:** `wiki handoff <id> "<title>"`, the text on stdin: state, what changed, next step, open questions,
   and the branch/PR. It puts a dated entry at the top of `handoff.md` and appends the log entry. The newest entry says
-  where things stand on its own. Past 20 KB, move old entries as they are to `handoff-archive.md` beside it and link it
-  from the page, the handoff and the index.
+  where things stand on its own. Past 20 KB, `wiki handoff` moves older entries to the adjacent
+  `handoff-archive.md` and links it from the handoff. Link the archive from the page and index as well.
 
 ## Rules
 
