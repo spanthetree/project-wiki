@@ -362,9 +362,17 @@ def checkout(wiki):
     otherwise), and say what still makes it stale."""
     out = []
     n = (git(wiki, 'rev-list', '--count', 'HEAD..@{u}') or '0').strip()
-    if n != '0' and git(wiki, 'merge', '--ff-only', '-q', '@{u}') is None:
-        out.append(f'{wiki} is {n} commits behind its remote and git can\'t fast-forward it (uncommitted or unpushed '
-                   'changes): newer pages are in `git show @{u}:<path>`')
+    if n != '0':
+        lock = os.open(wiki, os.O_RDONLY)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if git(wiki, 'merge', '--ff-only', '-q', '@{u}') is None:
+                out.append(f"{wiki} is {n} commits behind its remote and git can't fast-forward it (uncommitted or unpushed "
+                           "changes): newer pages are in `git show @{u}:<path>`")
+        except BlockingIOError:
+            out.append(f'{wiki} is {n} commits behind. A handoff is in progress')
+        finally:
+            os.close(lock)
     for line in (git(wiki, 'worktree', 'list', '--porcelain') or f'worktree {wiki}').splitlines():
         tree = line[9:]
         if not line.startswith('worktree ') or not os.path.isdir(tree):
@@ -405,6 +413,10 @@ def merge_additions(tree, path):
             if not re.match(r'(?:## |- \*\*)\d{4}-\d\d-\d\d', added) or not added.endswith('\n\n'):
                 return False
             blocks.append(added)
+        # Both writers wrap the same undated stub on the first handoff.
+        wrapper = '## Before\n\n'
+        if entries(rest)[0].strip() and all(b.endswith(wrapper) for b in blocks):
+            blocks[0] = blocks[0][:-len(wrapper)]
         merged = header + ''.join(blocks) + rest
     target = Path(tree, path)
     if target.is_symlink() or not target.is_file():
@@ -664,7 +676,16 @@ def archive_handoff(path, text, newest):
     if len(text.encode()) <= LONG:
         return text
     at = entry_offsets(text)
-    # The newest body can itself contain Markdown headings.
+    # A body can include headings and fenced examples of other handoffs.
+    if at and text.startswith('## ', at[0]):
+        lines = text.splitlines(keepends=True)
+        starts = {n for level, title, n, _ in sections(lines, 0)
+                  if level == 2 and (title == 'Before' or re.match(r'\d{4}-\d\d-\d\d\b', title))}
+        at, offset = [], 0
+        for n, line in enumerate(lines):
+            if n in starts:
+                at.append(offset)
+            offset += len(line)
     at = at[:1] + [i for i in at[1:] if i >= newest]
     if len(at) < 2:
         return text

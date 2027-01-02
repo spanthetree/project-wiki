@@ -7,7 +7,7 @@ mkdir -p projects/demo
 printf 'id\ttype\ttitle\trepo\tpath\ndemo\tproject\tDemo\t-\tprojects/demo\n' > items.tsv
 echo '# Demo' > projects/demo/demo.md
 file=projects/demo/handoff.md
-printf '# Handoff: demo\n\n## 2026-01-01: baseline\n\noriginal\n' > "$file"
+printf '# Handoff: demo\n\noriginal\n' > "$file"
 echo '# Log' > log.md
 git add .
 git commit -qm base
@@ -21,7 +21,20 @@ step "concurrent handoffs to the same item"
 handoff one first
 out=$(handoff two second)
 ok "merged and pushed" grep -q 'committed and pushed' <<< "$out"
-git pull -q --ff-only
+git fetch -q
+python3 -I - <<'PY'
+import fcntl, os, runpy
+wiki = runpy.run_path('/d/wiki/wiki')
+lock = os.open('.', os.O_RDONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+before = wiki['git']('.', 'rev-parse', 'HEAD')
+assert any('in progress' in w for w in wiki['checkout']('.'))
+assert wiki['git']('.', 'rev-parse', 'HEAD') == before
+os.close(lock)
+wiki['checkout']('.')
+assert wiki['git']('.', 'rev-parse', 'HEAD') == wiki['git']('.', 'rev-parse', '@{u}')
+PY
+ok "one wrapper around the initial stub" is "$(grep -c '^## Before$' "$file")" 1
 for title in first second; do
   ok "one entry for $title" is "$(grep -c "^body of $title" "$file")" 1
   ok "log entry for $title" is "$(grep -c "demo: $title" log.md)" 1
@@ -30,10 +43,13 @@ ok "old text retained" grep -qx original "$file"
 ok "no scratch worktree" is "$(git -C /tmp/two worktree list | wc -l)" 1
 step "archive and retrieve old text"
 printf '## 2025-01-01: large\n\n' >> "$file"
-head -c 22000 /dev/zero | tr '\0' x >> "$file"
+head -c 11000 /dev/zero | tr '\0' x >> "$file"
+printf '\n\n## Verification\n\n~~~markdown\n## 2024-02-01: example\n~~~\n' >> "$file"
+head -c 11000 /dev/zero | tr '\0' x >> "$file"
 printf '\n\n## 2024-01-01: old\n\narchivedneedle\n' >> "$file"
 handoff one newest
 ok "recent bounded" test "$(wc -c < "$file")" -lt 20000
+ok "whole entry archived" grep -qx '## 2025-01-01: large' projects/demo/handoff-archive.md
 ok "archive linked" grep -q '(handoff-archive.md)' "$file"
 ok "current context" eval 'PROJECT_WIKIS=/tmp/one /d/wiki/wiki context demo | grep -q "body of newest"'
 no "default search omits archive" env PROJECT_WIKIS=/tmp/one /d/wiki/wiki search archivedneedle
