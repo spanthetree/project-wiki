@@ -53,7 +53,7 @@ Claude Code sessions started before step 3 don't have the hooks; new ones do.
 | `wiki of <path or id>` | the item for a repo (or a folder in one, a worktree, a linked repo's real folder), and what a session should do |
 | `wiki context <path or id>` | what a session needs to start, in one call: the item's page, its parent's, the newest handoff entries (the rest are counted, not shown) and the wiki's `CLAUDE.md` |
 | `wiki search <query>` | only the sections that have every word of the query, ignoring case, as `path:line`, the heading trail and the text. Title, alias and heading matches come first; long sections and the total are cut, with the number of matches left out. It searches every wiki (each result says which, when there are several). `--item <id>` keeps to that item's folder, its sub-items included. `--all` adds `raw/`, `log.md`, older handoff entries and archives, and the catalogs (`index.md`, `board.md`). Exit 1 if nothing matches |
-| `wiki handoff <id> <title>` | puts the text on stdin at the top of the item's `handoff.md`, dated, in the file's own style, and appends the log entry; older entries stay |
+| `wiki handoff <id> <title>` | puts the text on stdin at the top of the item's `handoff.md`, dated, in the file's own style, and appends the log entry. Older entries can move to a linked archive |
 | `wiki stale` | what has gone stale in each wiki: a checkout behind its remote that can't fast-forward, edits uncommitted for over a day (its worktrees' too), repos with commits newer than their pages, projects missing from `overview.md`, pages over 20 KB. Exit 1 if any |
 | `wiki add <repo>` | a project stub in the wiki the repo's path routes it to (`<!-- wiki add: not read yet -->` until a session fills it in); a removed project comes back |
 | `wiki remove <repo>` | marks its project `status: removed`: pages kept, out of `items.tsv` |
@@ -89,11 +89,37 @@ While a wiki is configured, `install.sh` adds four hooks to `~/.claude/settings.
   from the transcript, in the wiki only, with edit permissions and no commit. Log:
   `~/.local/state/project-wiki/wiki-backstop.log`. It runs with what the transcript says, so treat its handoff as a draft.
 
-By default nothing commits or pushes a wiki for you. To let `wiki handoff` do it, run `git config wiki.push true` in the wiki, once per
-machine: each handoff then commits every edit in the checkout, other sessions' included, merges the remote and pushes. Edits in the wiki's
-`agents/` folder are the exception: it can configure every agent on your machines ([agents-dotfiles](https://github.com/spanthetree/agents-dotfiles)'
-private layer), so the handoff leaves them for you to review and commit, and says so. When the
-merge would conflict it leaves the checkout alone and says so. SessionStart does fetch each wiki in the background, and it, `wiki context` and
+## Publishing and recovering handoffs
+
+Pass a short title as one argument and the body on standard input. For example, in a wiki with an item named `demo`:
+
+```sh
+printf '%s\n' 'Tests passed. Next, review the installer changes.' | wiki handoff demo "Installer tests"
+wiki search "installer changes" --item demo --all
+```
+
+By default the files stay local. To publish automatically, run `git config wiki.push true` in the wiki checkout on
+each machine. Use a branch with an upstream and finish any pending merge first. **Run the handoff last.** It commits
+pending edits throughout the checkout, including other sessions' edits, except for the root `agents/` directory.
+Review and commit that [private configuration](https://github.com/spanthetree/agents-dotfiles) separately.
+
+- **Same checkout.** Writers take turns. If a handoff holds the lock, automatic fast-forwarding reports that the
+  checkout is behind. Run `wiki context demo` again after the handoff finishes.
+- **Different machines.** The publisher fetches and merges before pushing. If Git reports a conflict, the publisher
+  can combine independent entries prepended to the same handoff and additions appended to `log.md`. It tries this
+  in a temporary worktree. A failed push gets one more fetch and push attempt.
+- **Recovery.** Read the final status. A written file may still be uncommitted. If the commit exists but the network
+  failed, the next handoff can push it. For conflicting edits, inspect `git status -sb` and
+  `git log --oneline --left-right HEAD...@{u}` in the wiki. Resolve the histories in a separate worktree before
+  publishing. Keep both authors' entries.
+
+When `handoff.md` exceeds 20,000 bytes, the writer moves older entries to the adjacent `handoff-archive.md`
+and links it from the current file. A single large entry can exceed the threshold. The archive is written first.
+Default search covers the newest handoff entry. Use `--all` with a search term for earlier entries and archives.
+
+## Checkout freshness
+
+SessionStart does fetch each wiki in the background, and it, `wiki context` and
 `wiki stale` fast-forward the checkout to what was fetched. Git refuses that when it would touch an uncommitted edit; the
 session is then told the checkout is stale. `wiki context` keeps its output under Claude Code's limit (about 30,000
 characters, past which a session sees only a 2 KB preview): a long page is cut, with the sections left out named.
