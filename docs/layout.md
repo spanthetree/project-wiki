@@ -16,5 +16,8 @@ OpenCode, through agents-dotfiles) find rules.
 | `artifacts/firewall.ps1` | (run elevated on WSL) | the Hyper-V firewall rule for port 8765, private networks only |
 | `tests/` | | `lint.sh`, and `run.sh` with its scenarios in fresh Ubuntu containers |
 
+In a wiki checkout, each item has a `handoff.md`. The writer creates `handoff-archive.md` beside it when older
+entries move out. Both are wiki content, along with the root `log.md`. See [handoff publishing](wiki.md#publishing-and-recovering-handoffs).
+
 Outside the repo: `~/.local/share/project-wiki/mermaid.min.js` (downloaded), state in
 `~/.local/state/project-wiki/` (sessions seen by the hooks, the backstop log, the hooks' own record).

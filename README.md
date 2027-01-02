@@ -16,7 +16,8 @@ ghq get spanthetree/project-wiki                                   # or: git clo
 
 A project wiki is a git repo of Markdown pages, one folder per project and per task, that coding agents read at the start of a session and update before they stop. project-wiki keeps those wikis in step with your repos and your agents, and lets you browse wikis and files from a directory you choose. Part of [dotfiles](https://github.com/spanthetree/dotfiles), which installs it, and installable on its own.
 
-- **`wiki`** routes each repo to the wiki that tracks it, gives new repos a project page, and adds Claude Code hooks: a session that starts in a tracked repo (or names one) is told to read the item and to write its handoff. A session that ends without one gets a handoff written from its transcript.
+- **`wiki`** routes each repo to the wiki that tracks it, gives new repos a project page, and adds Claude Code hooks: a session that starts in a tracked repo (or names one) is told to read the item and to write its handoff. The Claude Code backstop can draft a missing handoff from a transcript.
+- **[`wiki handoff`](docs/wiki.md#publishing-and-recovering-handoffs)** saves a dated entry and updates the log. Publishing is opt-in. Independent additions can merge across machines. Search older entries with `wiki search <query> --all`.
 - **`agent-wiki start | check`** is the same start and handoff check for any agent (Codex, OpenCode, Claude Code), with no hooks needed.
 - **`artifacts`** serves your projects on `127.0.0.1:8765`. It shows recent files by project, your wikis as a filterable tree of items, and Markdown rendered with diagrams, checkboxes and callouts. `artifacts url <file>` prints a file's address. Discovery skips linked Git worktrees.
 

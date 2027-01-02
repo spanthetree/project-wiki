@@ -113,8 +113,9 @@ The pattern's three operations, then the ones for tracking work.
   then read the concepts and entities the work needs. Summarise where things stand and the next step.
 - **handoff <id>:** `wiki handoff <id> "<title>"`, the text on stdin: state, what changed, next step, open questions,
   and the branch/PR. It puts a dated entry at the top of `handoff.md` and appends the log entry. The newest entry says
-  where things stand on its own. Past 20 KB, `wiki handoff` moves older entries to the adjacent
-  `handoff-archive.md` and links it from the handoff. Link the archive from the page and index as well.
+  where things stand on its own. Above 20,000 bytes, the writer moves older entries to a linked `handoff-archive.md`
+  when there is a complete older entry to move. Keep the newest entry short. Link the archive from the page and
+  index as well. Use `wiki search <query> --item <id> --all` to include prior handoffs and archives.
 
 ## Rules
 
@@ -167,3 +168,5 @@ The pattern's three operations, then the ones for tracking work.
 - Commit or push only when the owner says so. In a wiki where the owner set `git config wiki.push true`, `wiki handoff` commits
   and pushes every edit in the live copy, so run it last, after the other pages, and never commit there by hand. It leaves
   out `agents/`, which configures the agents themselves: the owner reviews and commits that.
+  Check the final publication status. Independent handoff and log additions can merge automatically. If edits
+  conflict, preserve the local commit and report the conflict for review.

@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## Unreleased
 
+- Concurrent handoffs share a checkout lock with automatic fast-forwards. When publishing is enabled, independent
+  handoff and log additions can merge across machines. Conflicting edits stay local for review.
+- Long handoffs move older entries into a linked `handoff-archive.md`. Include them with `wiki search <query> --all`.
+
 - `wiki context <id>` prints what a session needs to start, and `wiki handoff <id> <title>` writes a dated handoff entry
   and its log line, in one call each. The hooks, the rule and the schema point to them: fewer calls and tokens per session.
 - `wiki search <query>` prints only the matching sections of the wikis' current pages, best first and capped, instead of
